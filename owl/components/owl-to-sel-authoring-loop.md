@@ -1,0 +1,29 @@
+# owl-to-sel-authoring-loop
+
+plain-english specification authoring workflow, live restatement preview, and world approval runtime linking owl sentences bidirectionally to `.sel` programs.
+
+## state
+
+- world folder state: plain-English `product.md` specification, generated or hand-authored `.sel` modules, sentence-to-`.sel` provenance links, and player approval ledger [partial: world folder layout and manual sentence-linked .sel files exist in engine/ and examples/kite/, while automated approval ledger persistence is not yet built]
+- player slot descriptors binding identical world entities to a human player, deterministic script, or external AI model [partial: human keyboard control and .sel argmin behavior run in examples/kite/, while multi-slot person/script/model runtime loading and WebXR headset controls are not yet extracted into engine/]
+
+## capabilities
+
+- trace every browser physical function back to its exact `.sel` definition and corresponding plain-English specification rule (`engine/field.mjs`, `examples/kite/kite.mjs`)
+- translate an edited plain-English OWL sentence automatically into `.sel` mathematics via an LLM, check compilation and frame-time budgets, present a plain-English restatement alongside a small moving preview, and commit the change only upon player approval [not-implemented: live LLM OWL-sentence-to-.sel compiler, moving diff preview, and approval gate UI]
+- open any saved Thoughtscape world folder in a generic runtime shell supporting desktop screen controls, WebXR VR headsets, and interchangeable human/script/model player slots [not-implemented: generic world-folder loader with WebXR locomotion and pluggable human/script/model player slots]
+
+## interfaces
+
+exposes:
+- convention for Thoughtscape world directories pairing a plain-English `product.md` with `.sel` mathematical definitions and static ES modules
+
+depends on:
+- [physical-field-engine](physical-field-engine.md)
+- upstream `sel` compiler toolchain and (during world authoring only) an external or in-browser language model
+
+## invariants
+
+- approved worlds execute deterministically with zero LLM calls at play time
+- unapproved `.sel` candidates never mutate an active world outside their isolated preview
+- compilation or constraint failures during authoring are reported in the words of the originating OWL sentence rather than raw internal stack traces
