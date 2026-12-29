@@ -16,6 +16,8 @@ the question it exists to answer: can changing one english word change the maths
 - let out or pull in the string
 - switch what the kite wants between strongest and calmest wind, and watch it move
 - show the wind as streamers of air that follow it in three dimensions, brighter where it is faster
+- show the grass leaning the way the engine's wind blows
+- draw the two arcs you are turning the view along, while you are dragging, and let the view go anywhere above the ground
 - show the clouds as the cloud field itself, at four heights, moving as the field moves
 - show the sail rippling: the wind that reaches each part of it lifts that part
 - turn the view with the mouse, and zoom with the wheel
@@ -63,4 +65,5 @@ depends on:
 
 - plain javascript modules, no build step. three.js from unpkg, for drawing only.
 - the wind field, the clouds and the choice are sel. drawing, keys, the clock, the ripple and the choice between equally good points are ordinary code.
-- the demo holds 60 frames a second on a laptop, so the field is sampled in the picture, never solved there
+- the demo holds 60 frames a second on a laptop, so the field is sampled in the picture, never solved there [unclear: measured only as work per frame, 3 ms; no one has watched the frame rate on a real laptop]
+- how many blades of grass, and how the sail ripples, are drawing choices. the wind they follow is the engine's.

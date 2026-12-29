@@ -15,11 +15,16 @@ wind it reads, and the cloud field overhead.
 
 | | |
 | :---: | :---: |
-| ![A kite high over the crest of a grassy hill, white wind streamers climbing the windward slope, cloud bands above](images/01_kite_ridge_lift.jpg) | ![The same hill, the kite low and behind it in still air, the streamers passing overhead](images/02_kite_lee_calm.jpg) |
-| **Strongest wind.** The kite climbs to the lift over the crest, where the air is pushed up the slope: 8.3 m/s, 12 m above the hill. | **Calmest wind.** One word changed, and it drops into the lee behind the hill, out of the flow: 4.5 m/s. |
+| ![A kite over the crest of a grassy hill, wind streamers running across the sky, cloud bands above](images/01_kite_ridge_lift.jpg) | ![The same hill from the shaded side, the kite hanging in still air behind it, its shadow on the grass](images/02_kite_lee_calm.jpg) |
+| **Strongest wind.** The kite climbs into the lift over the crest, where the air is pushed up the slope: 9.4 m/s, 12 m above the hill. | **Calmest wind.** One word changed, and it drops into the lee behind the hill, out of the flow: 4.4 m/s. |
 
 The streamers are the wind field itself: each one is a parcel of air carried by `wx`, `wy` and `wz`.
-They climb the windward face because the engine turns air that blows at a slope upwards.
+They climb the windward face because the engine turns air that blows at a slope upwards. The grass
+leans the same way, for the same reason: it reads the engine's wind where you are standing.
+
+Drag to swing the view around, and the two arcs you are turning along are drawn while you drag: the
+yellow ring you circle on, the blue bow you rise and dive along. The view goes anywhere above the
+ground, underneath the kite included.
 
 ## running one
 
