@@ -1,0 +1,37 @@
+-- thoughtscape: the world's physical fields, in sel.
+-- Adapted from hair trigger's src/sel/hair_trigger_ballistics.sel (same author, MIT): its 3d wind
+-- vector field and seeded height map, with the terrain deflection and the cloud tensor added here.
+-- Every function is one line of engine/product.md. engine/field.mjs is the browser's copy of this file.
+
+-- ---- the height map ---------------------------------------------------------------------------
+-- a hill, 60 m tall, centred at (40, 30), on a 100 m x 100 m field. seed, warp: a seeded fold so
+-- the hill is not a plain bell, as hair trigger's terrain_seeded does with its island.
+hill(x, z, seed, warp) = 60 * exp(-(((x - 40) + warp * 9 * sin(0.9 * seed + 0.045 * z))^2 + ((z - 30) + warp * 9 * cos(1.3 * seed + 0.051 * x))^2) / 1800)
+ground(x, z) = hill(x, z, 2.7, 1.0)
+
+-- analytical slopes of the ground ('[x], '[z]), as hair trigger does for its climb limits
+ground_gx(x, z) = '[x] ground(x, z)
+ground_gz(x, z) = '[z] ground(x, z)
+
+-- ---- the 3d wind vector field ------------------------------------------------------------------
+-- the prevailing wind: along +x, veering slowly, freshening and dropping over the minutes
+u0(t) = 7.5 + 2.5 * sin(0.11 * t)
+v0(t) = 2.2 * sin(0.067 * t)
+-- how much of the terrain's shape still reaches height y: all of it at the ground, little at 150 m
+lift(x, y, z) = exp(-max(0.0, y - ground(x, z)) / 45)
+-- swirl: hair trigger's three-term shear, slowed down and scaled to this 100 m field
+swirl(x, y, z, t) = 1.3 * sin(0.052 * z + 0.071 * y + 0.21 * t) * cos(0.039 * x) + 0.6 * cos(0.031 * z - 0.11 * y + 0.13 * t)
+wx(x, y, z, t) = u0(t) * (0.62 + 0.0042 * y) + swirl(x, y, z, t)
+wz(x, y, z, t) = v0(t) * (0.70 + 0.0038 * y) + 0.7 * swirl(z, y, x, t)
+-- air cannot go through the hill: what blows at a slope is turned upwards (w = u . grad h),
+-- strongest at the ground, fading with height. plus a gentle thermal over the sunlit top.
+wy(x, y, z, t) = lift(x, y, z) * (wx(x, y, z, t) * ground_gx(x, z) + wz(x, y, z, t) * ground_gz(x, z)) + 0.9 * lift(x, y, z) * ground(x, z) / 60
+wmag(x, y, z, t) = sqrt(wx(x, y, z, t)^2 + wy(x, y, z, t)^2 + wz(x, y, z, t)^2)
+
+-- ---- the cloud tensor field --------------------------------------------------------------------
+-- cloud water at a point, 0 clear to 1 solid, carried along by the prevailing wind: the pattern is
+-- read at the point the air came from (semi-lagrangian back-trace), as hair trigger advects its
+-- four-layer cloud tensor. orographic lift makes more cloud over the hill, and it thins with height.
+cloud_pattern(x, y, z) = 0.5 + 0.5 * sin(0.047 * x + 0.021 * y) * cos(0.039 * z - 0.017 * y) * sin(0.023 * x + 0.031 * z)
+cloud_base = 104
+cloud(x, y, z, t) = max(0.0, (cloud_pattern(x - 9 * t, y, z - 3 * t) - 0.52) * exp(-((y - cloud_base) / 34)^2) + 0.30 * (ground(x, z) / 60) * exp(-((y - cloud_base) / 46)^2))

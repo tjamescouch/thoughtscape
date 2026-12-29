@@ -5,7 +5,7 @@
   "type": "module",
   "description": "A windy hill, a kite and a string you hold. The first thoughtscape world.",
   "scripts": {
-    "start": "python3 -m http.server 5393 --bind 127.0.0.1",
+    "start": "cd ../.. && python3 -m http.server 5393 --bind 127.0.0.1",
     "test": "node --test test/",
     "check": "node check.mjs"
   },
