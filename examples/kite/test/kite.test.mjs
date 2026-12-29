@@ -1,4 +1,4 @@
-// The invariants of worlds/kite/product.md that do not need sel to check.
+// The invariants of examples/kite/product.md that do not need sel to check.
 // check.mjs covers the ones that do: that the browser's maths matches the sel.
 import { test } from "node:test";
 import assert from "node:assert/strict";

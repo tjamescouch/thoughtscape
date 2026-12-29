@@ -37,6 +37,7 @@ exposes:
 ## constraints
 
 - adapted from hair trigger's `src/sel/hair_trigger_ballistics.sel`, by the same author, mit
+- a game or example reads the engine. the engine never reads a game.
 - plain javascript modules, no dependencies to install
 - the fields are sel. drawing, input and the clock are ordinary code.
 - [not-implemented: the shallow-water ocean and the nurbs mesher hair trigger has. the kite does not need water.]

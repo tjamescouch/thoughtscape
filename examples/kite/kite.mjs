@@ -3,7 +3,7 @@
 import { wmag, ground, windVec } from "../../engine/field.mjs";
 
 export const SPEED = 11;          // spec: "never faster than its own speed, so it trails"
-export const CLEAR = 3;           // spec: the kite stays 3 m clear of the ground
+export const CLEAR = 12;          // spec: a kite needs air under it, 12 m of it
 
 /** Keep a point inside the string and clear of the hill. Spec: the string never stretches. */
 export function hold(p, hand, len) {
@@ -17,7 +17,7 @@ export function hold(p, hand, len) {
 
 /**
  * sel: kite(hx, hy, hz, len, t, want) = @[p: [3]] -want * wmag(p[0], p[1], p[2], t)
- *        st (p[0] - hx)^2 + (p[1] - hy)^2 + (p[2] - hz)^2 <= len^2, p[1] - ground(p[0], p[2]) >= 3
+ *        st (p[0] - hx)^2 + (p[1] - hy)^2 + (p[2] - hz)^2 <= len^2, p[1] - ground(p[0], p[2]) >= 12
  * Solved the way the browser can afford: a spread of starts, then a shrinking local search,
  * every candidate put back inside the string and above the hill.
  * `from` is not in the sel: it only chooses among points the sel scores equally.

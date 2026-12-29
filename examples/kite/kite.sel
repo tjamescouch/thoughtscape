@@ -2,6 +2,7 @@
 -- this file is read together with that one (check.mjs joins them, as the browser joins the modules).
 
 -- "the point within the string's reach where the wind best matches what it wants", in the air:
--- want = 1 strongest, want = -1 calmest. the kite must stay clear of the ground by 3 m.
+-- want = 1 strongest, want = -1 calmest. a kite needs air under it: 12 m clear of the ground,
+-- which also keeps it out of the rough air that the slope itself stirs up.
 kite(hx, hy, hz, len, t, want) = @[p: [3]] -want * wmag(p[0], p[1], p[2], t)
-  st (p[0] - hx)^2 + (p[1] - hy)^2 + (p[2] - hz)^2 <= len^2, p[1] - ground(p[0], p[2]) >= 3
+  st (p[0] - hx)^2 + (p[1] - hy)^2 + (p[2] - hz)^2 <= len^2, p[1] - ground(p[0], p[2]) >= 12

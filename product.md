@@ -60,6 +60,7 @@ depends on:
 - running, training and choosing ai models is outside the engine. it only defines the player slot.
 - hair trigger keeps working after each part moved out of it
 - pitch dark and hair trigger are games made with the engine, not part of it
+- `examples/` holds small worlds, one per thing the engine can do. they are read beside their specs, and they are not projects of their own.
 
 ## first proof
 

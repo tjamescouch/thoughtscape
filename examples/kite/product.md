@@ -24,7 +24,7 @@ the question it exists to answer: can changing one english word change the maths
 ## flow
 
 1. you move, or change what the kite wants.
-2. the kite picks the point within the string's reach, and 3 m clear of the ground, where the wind best matches what it wants.
+2. the kite picks the point within the string's reach, and 12 m clear of the ground, where the wind best matches what it wants.
 3. it flies towards that point, never faster than its own speed, so it trails rather than teleports. walking pulls it along on the string, which can move it faster than it flies.
 4. the kite turns to face the wind, and leans away from the string.
 5. the sail ripples: the wind that reaches each part of it lifts that part.
@@ -53,7 +53,7 @@ depends on:
 - the sel is the only place the maths is written. the browser copies are derived from it and never edited on their own.
 - every function in a browser copy names the sel line it came from
 - the browser's search for the kite's point is never worse than sel's own, measured in the wind it finds
-- the kite is never further from the hand than the string is long, and never within 3 m of the ground
+- the kite is never further from the hand than the string is long, and never within 12 m of the ground
 - the kite flies at no more than its own speed. only the string, when you walk, moves it faster than that.
 - what you see is what the maths chose: the streamers, the clouds, the sail and the words all read the same numbers
 - the same start and the same inputs give the same flight every time

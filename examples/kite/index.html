@@ -81,7 +81,7 @@ const CN = 48, cloudLayers = LAYERS.map((y, i) => {
   tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
   const m = new THREE.Mesh(
     new THREE.PlaneGeometry(M * 3.4, M * 3.4).rotateX(-Math.PI / 2).translate(M / 2, y, M / 2),
-    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0.46, fog: false })
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0.46, fog: false, side: THREE.DoubleSide })
   );
   m.renderOrder = 2 + i; scene.add(m); return { y, data, tex };
 });
@@ -131,9 +131,11 @@ function stepStreams(dt, t) {
 }
 
 // ---- the hand, the string and the kite ------------------------------------------------------------
-let handXZ = [22, 14], len = 36, want = 1;
+// ?calm starts it looking for the calmest wind, ?string=NN sets the string: for the examples
+const q = new URLSearchParams(location.search);
+let handXZ = [22, 14], len = +q.get("string") || 36, want = q.has("calm") ? -1 : 1;
 const handPos = () => [handXZ[0], ground(handXZ[0], handXZ[1]) + 1.7, handXZ[1]];
-let pos = hold([handXZ[0] + 6, ground(handXZ[0], handXZ[1]) + 24, handXZ[1] + 6], handPos(), len);
+let pos = kite(handPos(), len, 0, want);          // it starts where it belongs, not mid-flight
 
 const person = new THREE.Group();
 person.add(new THREE.Mesh(new THREE.CapsuleGeometry(0.45, 1.3, 4, 8), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 })));
@@ -151,7 +153,7 @@ const kiteG = new THREE.Group(); kiteG.add(sailMesh); scene.add(kiteG);
 const TAILN = 16, tailGeo = new THREE.BufferGeometry().setFromPoints(Array.from({ length: TAILN }, () => new THREE.Vector3()));
 scene.add(new THREE.Line(tailGeo, new THREE.LineBasicMaterial({ color: 0xfca5a5 })));
 const tail = Array.from({ length: TAILN }, () => [...pos]);
-const SIZE = 5;                                    // the kite is 5 m across
+const SIZE = 7;                                    // the kite is 7 m across: a big one, so the sail reads
 
 function shapeSail(t) {
   const f = frame(pos, handPos(), t);
@@ -182,6 +184,7 @@ const keys = new Set();
 addEventListener("keydown", (e) => { keys.add(e.key); if (e.key.toLowerCase() === "s") switchWant(); if (e.key.startsWith("Arrow")) e.preventDefault(); });
 addEventListener("keyup", (e) => keys.delete(e.key));
 const btn = document.getElementById("want");
+if (want < 0) btn.textContent = "Look for the strongest wind instead";
 function switchWant() { want = -want; btn.textContent = want > 0 ? "Look for the calmest wind instead" : "Look for the strongest wind instead"; }
 btn.onclick = switchWant;
 addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
@@ -231,5 +234,6 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
-window.__kite = { state: () => ({ pos, hand: handPos(), len, want, t }) };
+// for the examples gallery and for poking at it from the console
+window.__kite = { state: () => ({ pos, hand: handPos(), len, want, t }), camera, controls, scene, THREE };
 </script>
