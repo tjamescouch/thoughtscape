@@ -26,6 +26,11 @@ Drag to swing the view around, and the two arcs you are turning along are drawn 
 yellow ring you circle on, the blue bow you rise and dive along. The view goes anywhere above the
 ground, underneath the kite included.
 
+![Looking up at the underside of the sail from below, the cloth rippling in folds against a blue sky](images/03_sail_from_below.jpg)
+
+*From underneath, a few metres away.* The sail is a cloth of 225 points, each one standing out of
+the sail's own plane by how hard the wind is hitting it there. Nothing stops the view going here.
+
 ## running one
 
 ```bash
