@@ -15,8 +15,8 @@ wind it reads, and the cloud field overhead.
 
 | | |
 | :---: | :---: |
-| ![A kite over the crest of a grassy hill, wind streamers running across the sky, cloud bands above](images/01_kite_ridge_lift.jpg) | ![The same hill from the shaded side, the kite hanging in still air behind it, its shadow on the grass](images/02_kite_lee_calm.jpg) |
-| **Strongest wind.** The kite climbs into the lift over the crest, where the air is pushed up the slope: 9.4 m/s, 12 m above the hill. | **Calmest wind.** One word changed, and it drops into the lee behind the hill, out of the flow: 4.4 m/s. |
+| ![A kite over the crest of a grassy hill, wind streamers running across the sky, rolling hills in haze behind](images/01_kite_ridge_lift.jpg) | ![The whole grassy hill in sunlight, a figure standing on the slope, the kite low behind it with its shadow on the grass](images/02_kite_lee_calm.jpg) |
+| **Strongest wind.** The kite climbs into the lift over the crest, where the air is pushed up the slope: 10.2 m/s, 17 m above the hill. | **Calmest wind.** One word changed, and it drops into the lee behind the hill, out of the flow: 5.1 m/s. |
 
 The streamers are the wind field itself: each one is a parcel of air carried by `wx`, `wy` and `wz`.
 They climb the windward face because the engine turns air that blows at a slope upwards. The grass
@@ -26,10 +26,11 @@ Drag to swing the view around, and the two arcs you are turning along are drawn 
 yellow ring you circle on, the blue bow you rise and dive along. The view goes anywhere above the
 ground, underneath the kite included.
 
-![Looking up at the underside of the sail from below, the cloth rippling in folds against a blue sky](images/03_sail_from_below.jpg)
+![Looking up at the sail from below, sunlight coming through the cloth, folds running along it against a blue sky](images/03_sail_from_below.jpg)
 
-*From underneath, a few metres away.* The sail is a cloth of 225 points, each one standing out of
-the sail's own plane by how hard the wind is hitting it there. Nothing stops the view going here.
+*From underneath, a few metres away.* The sail is a cloth of 225 points, each standing out of the
+sail's own plane by how hard the wind hits it there, and thin enough for the sun to come through it.
+Nothing stops the view going here.
 
 ## running one
 

@@ -26,20 +26,33 @@ import { kite, fly, frame, ripple, hold, CLEAR } from "./kite.mjs";
 
 const M = 100;                                   // the field is M x M metres
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0xb3c6d6, 0.0016);
+scene.fog = new THREE.FogExp2(0xb7c6d4, 0.0021);   // the far land goes into the haze, as it does
+const SUN_DIR = new THREE.Vector3(-105, 62, 72).normalize();
+let sky;
 { // a sky that darkens with height, so the clouds have something to sit against
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(620, 32, 16), new THREE.ShaderMaterial({
+  sky = new THREE.Mesh(new THREE.SphereGeometry(620, 32, 16), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     vertexShader: "varying vec3 vp; void main(){ vp = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
     fragmentShader: "varying vec3 vp; uniform vec3 sunDir; void main(){ vec3 d = normalize(vp); float h = clamp(d.y, -1.0, 1.0); vec3 c = mix(vec3(0.93, 0.94, 0.93), vec3(0.17, 0.37, 0.74), pow(max(h, 0.0), 0.55)); c = mix(vec3(0.70, 0.74, 0.76), c, smoothstep(-0.22, 0.06, h)); float s = max(dot(d, sunDir), 0.0); c += vec3(1.0, 0.86, 0.6) * (pow(s, 900.0) * 1.6 + pow(s, 14.0) * 0.22); gl_FragColor = vec4(c, 1.0); }",
-    uniforms: { sunDir: { value: new THREE.Vector3(-105, 62, 72).normalize() } },
+    uniforms: { sunDir: { value: SUN_DIR } },
   }));
   scene.add(sky);
 }
 // the land goes on past the field, into the haze
 {
-  const far = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400).rotateX(-Math.PI / 2).translate(50, -0.4, 50),
-    new THREE.MeshStandardMaterial({ color: 0x53603f, roughness: 1 }));
+  const fg = new THREE.PlaneGeometry(1500, 1500, 90, 90).rotateX(-Math.PI / 2).translate(50, 0, 50);
+  const p = fg.attributes.position, col = [], c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i), d = Math.hypot(x - 50, z - 50);
+    // low hills in the distance, fading into the haze. the engine's own hill is drawn separately.
+    const far = Math.max(0, Math.min(1, (d - 62) / 60));
+    p.setY(i, -0.5 + far * (26 * Math.sin(0.0115 * x + 0.5) * Math.cos(0.0086 * z) + 17 * Math.sin(0.0204 * z - 0.3)
+                            + 9 * Math.sin(0.041 * x - 0.7) * Math.cos(0.037 * z + 1.1)));
+    c.setHSL(0.265 - 0.02 * far, 0.36 - 0.2 * far, 0.145 + 0.03 * Math.sin(0.03 * x) + 0.07 * far);
+    col.push(c.r, c.g, c.b);
+  }
+  fg.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); fg.computeVertexNormals();
+  const far = new THREE.Mesh(fg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, envMapIntensity: 0.4 }));
   far.renderOrder = -1; scene.add(far);
 }
 const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.08, 1800);
@@ -47,23 +60,30 @@ camera.position.set(6, 28, -4);        // set properly once the hand and kite ex
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(2, devicePixelRatio));
 renderer.setSize(innerWidth, innerHeight);
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true; controls.dampingFactor = 0.08;
 controls.minDistance = 6; controls.maxDistance = 340;    // look from anywhere, underneath included
 
-scene.add(new THREE.HemisphereLight(0xbcd8ff, 0x46552f, 1.1));
-const sun = new THREE.DirectionalLight(0xffeec4, 3.4);
+{ // the sky itself lights the world: everything picks up its colour, as hair trigger does
+  const pm = new THREE.PMREMGenerator(renderer); pm.compileEquirectangularShader();
+  const envScene = new THREE.Scene(); envScene.add(sky.clone());
+  scene.environment = pm.fromScene(envScene, 0.0, 1, 1000).texture;
+  scene.environmentIntensity = 1.0; pm.dispose();
+}
+scene.add(new THREE.HemisphereLight(0xbcd8ff, 0x46552f, 0.18));
+const sun = new THREE.DirectionalLight(0xffeec4, 3.1);
 sun.position.set(-105, 62, 72); sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -95, right: 95, top: 95, bottom: -95, near: 1, far: 420 });
+Object.assign(sun.shadow.camera, { left: -72, right: 72, top: 78, bottom: -78, near: 1, far: 400 });
 sun.shadow.bias = -0.0012; sun.shadow.normalBias = 0.6;
 sun.target.position.set(50, 20, 50); scene.add(sun, sun.target);
 
 // ---- the ground: the engine's height map, drawn once -------------------------------------------
-const N = 150;
+const N = 260;
 const gg = new THREE.PlaneGeometry(M, M, N, N).rotateX(-Math.PI / 2).translate(M / 2, 0, M / 2);
 {
   const p = gg.attributes.position, col = [];
@@ -72,25 +92,45 @@ const gg = new THREE.PlaneGeometry(M, M, N, N).rotateX(-Math.PI / 2).translate(M
     p.setY(i, h);
     const k = h / 60, rock = Math.max(0, (k - 0.72) / 0.28);
     const grain = 0.022 * Math.sin(x * 1.7 + Math.sin(z * 0.9)) * Math.sin(z * 1.3 + Math.cos(x * 1.1)) + 0.016 * Math.sin(x * 5.1 + z * 4.3);
-    const c = new THREE.Color().setHSL(0.255 - 0.035 * k, 0.52 - 0.3 * rock, 0.105 + 0.14 * k + grain);
+    const c = new THREE.Color().setHSL(0.26 - 0.035 * k, 0.56 - 0.3 * rock, 0.115 + 0.105 * k + grain);
     col.push(c.r, c.g, c.b);
   }
   gg.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
   gg.computeVertexNormals();
 }
-const hillMesh = new THREE.Mesh(gg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 }));
+// a mottled detail texture, so the ground reads as turf rather than a smooth dome.
+// it only shades the surface: the shape of the hill is still the engine's height map, point for point.
+const turf = (() => {
+  const S = 512, cv = document.createElement("canvas"); cv.width = cv.height = S;
+  const g = cv.getContext("2d"), img = g.createImageData(S, S);
+  let seed = 7, rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    let v = 0, amp = 0.5, f = 0.045;
+    for (let o = 0; o < 4; o++) { v += amp * Math.sin(f * x + 1.7 * o) * Math.cos(f * y * 1.13 + 2.3 * o); amp *= 0.55; f *= 2.1; }
+    const n = 128 + 60 * v + 26 * (rnd() - 0.5), i = (y * S + x) * 4;
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = Math.max(0, Math.min(255, n)); img.data[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(cv);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(17, 17);
+  return t;
+})();
+const hillMesh = new THREE.Mesh(gg, new THREE.MeshStandardMaterial({
+  vertexColors: true, roughness: 0.95, metalness: 0, envMapIntensity: 0.45,
+  bumpMap: turf, bumpScale: 0.35,
+}));
 hillMesh.receiveShadow = true; hillMesh.castShadow = true; scene.add(hillMesh);
 
 // ---- grass: drawing, not maths, but it leans the way the engine's prevailing wind blows ----------
-const GRASS = 120000, BLADE = new THREE.BufferGeometry();
+const GRASS = 260000, BLADE = new THREE.BufferGeometry();
 {
-  const w = 0.062, h = 0.6;
+  const w = 0.05, h = 0.52;
   BLADE.setAttribute("position", new THREE.Float32BufferAttribute(
     [-w, 0, 0, w, 0, 0, w * 0.45, h * 0.62, 0, -w, 0, 0, w * 0.45, h * 0.62, 0, -w * 0.5, h * 0.62, 0, -w * 0.5, h * 0.62, 0, w * 0.45, h * 0.62, 0, 0, h, 0], 3));
   BLADE.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, .62, 0, 0, 1, .62, 0, .62, 0, .62, 1, .62, .5, 1], 2));
   BLADE.computeVertexNormals();
 }
-const grassMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82, side: THREE.DoubleSide, vertexColors: true });
+const grassMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82, side: THREE.DoubleSide, vertexColors: true, envMapIntensity: 0.5 });
 const grassUniforms = { uWind: { value: new THREE.Vector2(1, 0) }, uTime: { value: 0 } };
 grassMat.onBeforeCompile = (sh) => {
   sh.uniforms.uWind = grassUniforms.uWind; sh.uniforms.uTime = grassUniforms.uTime;
@@ -113,13 +153,13 @@ grass.castShadow = false; grass.receiveShadow = false;   // 120k blades: keep th
   for (let i = 0; i < GRASS; i++) {
     // thicker on the hill, thinning out towards the edges of the field
     let x, z, h;
-    do { x = rnd() * 104 - 2; z = rnd() * 104 - 2; h = ground(x, z); } while (rnd() > 0.3 + 0.7 * (h / 60));
+    do { x = rnd() * 112 - 6; z = rnd() * 112 - 6; h = ground(x, z); } while (rnd() > 0.22 + 0.78 * (h / 60));
     pos.set(x, h - 0.05, z);
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * Math.PI);
     const tall = 0.7 + rnd() * 0.8;
     sc.set(0.8 + rnd() * 0.6, tall, 1);
     grass.setMatrixAt(i, m.compose(pos, q, sc));
-    c.setHSL(0.235 + rnd() * 0.045, 0.34 + rnd() * 0.18, 0.26 + rnd() * 0.10 + 0.12 * (h / 60));
+    c.setHSL(0.235 + rnd() * 0.045, 0.42 + rnd() * 0.2, 0.2 + rnd() * 0.1 + 0.1 * (h / 60));
     for (let v = 0; v < 9; v += 3) {           // darker at the root, brighter at the tip
       const k2 = v / 6;
       col[i * 9 + v] = c.r * (0.8 + 0.3 * k2); col[i * 9 + v + 1] = c.g * (0.8 + 0.3 * k2); col[i * 9 + v + 2] = c.b * (0.8 + 0.3 * k2);
@@ -160,12 +200,12 @@ function paintCloud(layer, t) {
 }
 
 // ---- the wind: streamers of air that follow the field --------------------------------------------
-const STREAM = 430, TRAIL = 11;
+const STREAM = 430, TRAIL = 16;
 const spos = new Float32Array(STREAM * TRAIL * 2 * 3), scol = new Float32Array(STREAM * TRAIL * 2 * 3);
 const sg = new THREE.BufferGeometry();
 sg.setAttribute("position", new THREE.BufferAttribute(spos, 3));
 sg.setAttribute("color", new THREE.BufferAttribute(scol, 3));
-scene.add(new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })));
+scene.add(new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false })));
 const seeds = [], rnd = () => Math.random();
 const respawn = (s) => { s.p = [rnd() * M * 1.3 - M * 0.15, 4 + rnd() * 120, rnd() * M * 1.3 - M * 0.15]; s.age = rnd() * 3.2; s.trail = Array.from({ length: TRAIL + 1 }, () => [...s.p]); };
 for (let i = 0; i < STREAM; i++) { const s = {}; respawn(s); seeds.push(s); }
@@ -186,7 +226,8 @@ function stepStreams(dt, t) {
       spos[k++] = a[0]; spos[k++] = a[1]; spos[k++] = a[2];
       spos[k++] = b[0]; spos[k++] = b[1]; spos[k++] = b[2];
       const v = Math.min(1, wmag(a[0], a[1], a[2], t) / 13), tail = 1 - i / TRAIL;
-      const r = (0.10 + 0.90 * v) * tail * fade * 1.3, g2 = (0.50 + 0.45 * v) * tail * fade * 1.3, b2 = (0.85 + 0.15 * v) * tail * fade * 1.3;
+      const lit = tail * fade * (0.25 + 0.75 * v * v);   // only the fast air shows up clearly
+      const r = (0.10 + 0.90 * v) * lit * 1.6, g2 = (0.50 + 0.45 * v) * lit * 1.6, b2 = (0.85 + 0.15 * v) * lit * 1.6;
       scol[c++] = r; scol[c++] = g2; scol[c++] = b2; scol[c++] = r * 0.7; scol[c++] = g2 * 0.7; scol[c++] = b2 * 0.7;
     }
   }
@@ -211,7 +252,11 @@ scene.add(new THREE.Line(stringGeo, new THREE.LineBasicMaterial({ color: 0xf1f5f
 
 // the sail: a diamond cloth, 15 x 15, that ripples
 const KN = 15, sail = new THREE.PlaneGeometry(1, 1, KN - 1, KN - 1);
-const sailMesh = new THREE.Mesh(sail, new THREE.MeshStandardMaterial({ color: 0xffb703, roughness: 0.5, metalness: 0.0, side: THREE.DoubleSide }));
+const sailMesh = new THREE.Mesh(sail, new THREE.MeshPhysicalMaterial({
+  color: 0xffb703, roughness: 0.62, metalness: 0.0, side: THREE.DoubleSide,
+  sheen: 1.0, sheenRoughness: 0.5, sheenColor: new THREE.Color(0xfff0c2),
+  transmission: 0.22, thickness: 0.25, ior: 1.2,     // thin cloth: the sun comes through it
+}));
 sailMesh.castShadow = true;
 const spar = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 1), new THREE.MeshStandardMaterial({ color: 0x3b2f17 }));
 const kiteG = new THREE.Group(); kiteG.add(sailMesh); scene.add(kiteG);

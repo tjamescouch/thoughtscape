@@ -67,3 +67,4 @@ depends on:
 - the wind field, the clouds and the choice are sel. drawing, keys, the clock, the ripple and the choice between equally good points are ordinary code.
 - the demo holds 60 frames a second on a laptop, so the field is sampled in the picture, never solved there [unclear: measured only as work per frame, 3 ms; no one has watched the frame rate on a real laptop]
 - how many blades of grass, and how the sail ripples, are drawing choices. the wind they follow is the engine's.
+- the land past the field, the haze, the turf's grain and the sky's light are drawing. the hill itself is the engine's height map, point for point.
