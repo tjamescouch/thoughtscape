@@ -53,6 +53,8 @@ into the next, and with reduced motion the camera stands still while things go b
 
 *The keys 2, 4, 3 and 6: orbit, chase, follow and walk.*
 
+![The same six blocks in concrete, block, plate and glass with soft shadows on the sand, and next to that a riveted plate wall through binoculars, with 143 m, bearing 235° and wind 5.8 m/s to the right written under a ring](images/05_surfaces.jpg)
+
 ## running one
 
 ```bash
@@ -67,7 +69,7 @@ and fly with `WASD` or the arrow keys. Add `?biome=` and one of `beach`, `desert
 `volcanic`, `arctic` or `martian`, or `?seed=` and a number for another island.
 
 And the cameras at http://localhost:5393/examples/cameras/. Keys `1` to `7` are the director, orbit,
-follow, chase, the drone's own view, walk and a side view. `C` looks straight ahead again.
+follow, chase, the drone's own view, walk and a side view. `C` looks straight ahead again and `B` takes up binoculars, but not beside what moves.
 
 To see whether your machine draws the kite smoothly, open http://localhost:5393/examples/kite/?speed and
 wait about 25 seconds.

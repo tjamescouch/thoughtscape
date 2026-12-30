@@ -1,0 +1,143 @@
+-- What buildings are faced with: board-formed concrete, concrete block, corrugated steel, riveted plate and glass.
+-- Compiled by engine/tools/compile_sel.py into engine/gen/materials.mjs and engine/gen/materials.glsl.mjs.
+-- compile: range u 0 6.283185307179586
+-- compile: range v 0 6.283185307179586
+-- compile: range phase 0 6.283185307179586
+-- compile: range a -7 7
+-- compile: range b -7 7
+-- compile: range sa 0.5 20
+-- compile: range sb 0.5 20
+-- compile: range sharp 0.5 20
+-- compile: range s -2 2
+
+-- StrataWeave's building surfaces, section 9 of its files/sel/world_fabric.sel, by the same author, MIT: unchanged but for
+-- one term in plate_rivets.
+-- u runs along a wall and v up it, from 0 to 2 pi over one tile. Every frequency in them is a whole number, so a tile
+-- meets itself without a seam. A height's slopes are its own derivatives. A tone is 0 where it is dark and 1 where light.
+
+-- a soft dot where cos(a) = cos(b) = 1, sharpness sa along a and sb along b
+spot(a, b, sa, sb) = exp(sa * (cos(a) - 1.0) + sb * (cos(b) - 1.0))
+-- a thin line where cos(a) = 1
+seam(a, sharp) = exp(sharp * (cos(a) - 1.0))
+-- a smooth 0/1 switch on the sign of s
+step01(s) = 0.5 + 0.5 * s / sqrt(s * s + 0.004)
+
+-- domain warp shared by the concrete and block surfaces
+grain_u(u, v, phase) = u + 0.21 * sin(3.0 * v + phase) + 0.09 * cos(7.0 * u - 5.0 * v + 0.6 * phase)
+grain_v(u, v, phase) = v + 0.21 * cos(2.0 * u - 0.8 * phase) + 0.09 * sin(6.0 * u + 7.0 * v - 1.3 * phase)
+
+-- slow cloudy variation of the cement paste
+concrete_mottle(u, v, phase) =
+  0.50 * sin(grain_u(u, v, phase) + 2.0 * cos(v + phase) + phase) * cos(2.0 * grain_v(u, v, phase) - 0.7 * phase)
+  + 0.30 * cos(3.0 * grain_u(u, v, phase) - 2.0 * grain_v(u, v, phase) + 1.3 * phase)
+  + 0.20 * sin(5.0 * u + 4.0 * grain_v(u, v, phase) - phase)
+
+-- fine sand and aggregate relief
+concrete_grit(u, v, phase) =
+  0.30 * sin(23.0 * grain_u(u, v, phase) + 17.0 * grain_v(u, v, phase) + phase) * cos(19.0 * u - 29.0 * grain_v(u, v, phase))
+  + 0.25 * cos(37.0 * grain_u(u, v, phase) - 31.0 * v + 2.1 * phase)
+  + 0.20 * sin(53.0 * u + 47.0 * grain_v(u, v, phase) - 1.3 * phase) * sin(41.0 * grain_v(u, v, phase) - 43.0 * grain_u(u, v, phase))
+  + 0.15 * cos(71.0 * grain_u(u, v, phase) + 67.0 * grain_v(u, v, phase) + 0.6 * phase)
+  + 0.10 * sin(97.0 * u - 89.0 * grain_v(u, v, phase) + 1.7 * phase)
+
+-- bug holes: small air voids where two warped dot lattices meet
+concrete_pores(u, v, phase) =
+  spot(17.0 * u + 0.9 * sin(5.0 * v + phase), 15.0 * v + 0.9 * cos(7.0 * u), 9.0, 9.0)
+  * spot(5.0 * u + 0.8 * sin(3.0 * v) - phase, 4.0 * v + 0.5 * phase, 0.9, 0.9)
+
+-- board-formed concrete: 8 form boards and 4 x 2 tie holes per tile
+concrete_height(u, v, phase) =
+  0.10 * concrete_mottle(u, v, phase)
+  + 0.05 * concrete_grit(u, v, phase)
+  + 0.04 * sin(8.0 * v) * cos(3.0 * u + phase)
+  - 0.22 * seam(8.0 * v, 60.0)
+  - 0.40 * concrete_pores(u, v, phase)
+  - 0.60 * spot(4.0 * u + 3.14159265, 2.0 * v + 3.14159265, 30.0, 120.0)
+
+concrete_du(u, v, phase) = '[u] concrete_height(u, v, phase)
+concrete_dv(u, v, phase) = '[v] concrete_height(u, v, phase)
+
+-- weathering: runoff streaks that run down the wall (slow in v), and darker tie holes
+concrete_tone(u, v, phase) =
+  0.62 + 0.16 * concrete_mottle(u, v, phase) + 0.05 * concrete_grit(u, v, phase)
+  - 0.09 * (0.5 + 0.5 * sin(29.0 * u + 1.4 * sin(2.0 * v + phase) + phase)) * (0.5 + 0.5 * cos(v - 0.4 * phase))
+  - 0.10 * seam(8.0 * v, 60.0)
+  - 0.30 * concrete_pores(u, v, phase)
+  - 0.35 * spot(4.0 * u + 3.14159265, 2.0 * v + 3.14159265, 30.0, 120.0)
+
+-- concrete block: 8 courses of 4 blocks per tile, every other course offset by half a block
+block_course(v) = step01(sin(4.0 * v))
+block_mortar(u, v) =
+  1.0 - (1.0 - seam(8.0 * v, 90.0))
+  * (1.0 - (1.0 - block_course(v)) * seam(4.0 * u, 360.0) - block_course(v) * seam(4.0 * u + 3.14159265, 360.0))
+
+block_height(u, v, phase) =
+  0.06 * concrete_mottle(u, v, phase) + 0.07 * concrete_grit(u, v, phase)
+  - 0.30 * block_mortar(u, v) - 0.25 * concrete_pores(u, v, phase)
+
+block_du(u, v, phase) = '[u] block_height(u, v, phase)
+block_dv(u, v, phase) = '[v] block_height(u, v, phase)
+
+block_tone(u, v, phase) =
+  0.60 + 0.12 * concrete_mottle(u, v, phase) + 0.07 * concrete_grit(u, v, phase)
+  + 0.06 * sin(4.0 * u + 3.0 * phase) * sin(4.0 * v + 2.0 * phase)
+  + 0.10 * block_mortar(u, v) - 0.20 * concrete_pores(u, v, phase)
+
+-- corrugated steel: 24 ribs per tile running along v, 2 lapped sheets, a few dents
+corrugated_height(u, v, phase) =
+  0.50 * sin(24.0 * u)
+  + 0.10 * seam(2.0 * v, 220.0)
+  - 0.08 * spot(3.0 * u + phase, 2.0 * v - phase, 3.0, 3.0)
+  + 0.01 * concrete_grit(u, v, phase)
+
+corrugated_du(u, v, phase) = '[u] corrugated_height(u, v, phase)
+corrugated_dv(u, v, phase) = '[v] corrugated_height(u, v, phase)
+
+-- rust: 0 clean galvanised steel .. 1 rust; most along the laps and streaking down from them
+corrugated_rust(u, v, phase) =
+  (0.55 + 0.45 * concrete_mottle(u, v, phase))
+  * (0.30 * seam(2.0 * v, 30.0) + 0.70 * seam(2.0 * v + 0.45, 2.5)
+     * (0.5 + 0.5 * sin(13.0 * u + 1.2 * sin(2.0 * v) + phase)) * (0.5 + 0.5 * cos(31.0 * u - phase)))
+  + 0.08 * concrete_grit(u, v, phase)
+
+-- riveted steel plate: 4 x 2 plates per tile, rows of rivets either side of each seam
+plate_seams(u, v) = 1.0 - (1.0 - seam(4.0 * u, 400.0)) * (1.0 - seam(2.0 * v, 1100.0))
+-- rivets sit just inside each seam, 16 to a tile along each direction. The last term, added here, keeps the sum above
+-- 1.2e-38, below which a graphics card counts 0
+plate_rivets(u, v) =
+  spot(16.0 * u + 3.14159265, 2.0 * v - 0.09, 3.2, 200.0) + spot(16.0 * u + 3.14159265, 2.0 * v + 0.09, 3.2, 200.0)
+  + spot(4.0 * u - 0.09, 16.0 * v + 3.14159265, 50.0, 3.2) + spot(4.0 * u + 0.09, 16.0 * v + 3.14159265, 50.0, 3.2)
+  + 1e-30
+
+plate_height(u, v, phase) =
+  0.03 * concrete_mottle(u, v, phase) + 0.015 * concrete_grit(u, v, phase)
+  - 0.25 * plate_seams(u, v) + 0.45 * plate_rivets(u, v)
+
+plate_du(u, v, phase) = '[u] plate_height(u, v, phase)
+plate_dv(u, v, phase) = '[v] plate_height(u, v, phase)
+
+plate_tone(u, v, phase) =
+  0.55 + 0.10 * concrete_mottle(u, v, phase) + 0.04 * concrete_grit(u, v, phase)
+  + 0.05 * sin(4.0 * u + phase) * cos(2.0 * v - phase)
+  - 0.22 * plate_seams(u, v) + 0.12 * plate_rivets(u, v)
+
+-- glass curtain wall: 6 bays x 4 floors per tile. Aluminium mullions and transoms stand
+-- proud of the glass; an opaque spandrel band runs along each floor line; each pane bows
+-- very slightly (so reflections ripple pane to pane, as on real towers)
+glass_frame(u, v) = 1.0 - (1.0 - seam(6.0 * u, 700.0)) * (1.0 - seam(4.0 * v, 500.0))
+glass_spandrel(v) = step01(6.0 * (cos(4.0 * v) - 0.85))
+glass_pillow(u, v) = (1.0 - cos(6.0 * u)) * (1.0 - cos(4.0 * v))
+
+glass_height(u, v, phase) =
+  0.30 * glass_frame(u, v) + 0.06 * glass_spandrel(v)
+  + 0.035 * glass_pillow(u, v) * (1.0 + 0.4 * sin(2.0 * u + 3.0 * v + phase))
+
+glass_du(u, v, phase) = '[u] glass_height(u, v, phase)
+glass_dv(u, v, phase) = '[v] glass_height(u, v, phase)
+
+-- 0 dark glass .. 1 bright aluminium; panes vary a little in tint, spandrels sit between
+glass_tone(u, v, phase) =
+  0.06 + 0.05 * (0.5 + 0.5 * sin(3.0 * u + phase) * cos(2.0 * v - 0.6 * phase))
+  + 0.04 * sin(6.0 * u + 1.3 * phase) * sin(4.0 * v + 0.7 * phase)
+  + 0.45 * glass_spandrel(v)
+  + 0.85 * glass_frame(u, v)

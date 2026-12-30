@@ -56,12 +56,53 @@ export function createStage(canvas) {
       move.addScaledVector(ahead, f).addScaledVector(right, r).addScaledVector(camera.up, u);
     }
     if (move.lengthSq() < 1e-9) return;                    // two keys that cancel
-    const speed = (3 + 0.6 * camera.position.distanceTo(controls.target)) * (fast ? 2.4 : 1);   // m/s, quicker from afar
+    const speed = (3 + 0.6 * camera.position.distanceTo(controls.target)) * (fast ? 2.4 : 1) * Math.min(1, (camera.fov / 38) ** 3);   // m/s, quicker from afar, and through binoculars so slow that what goes by does not flash
     move.setLength(speed * Math.min(seconds, 0.1));
     camera.position.add(move);
     controls.target.add(move);
     controls.update();
   }
+
+  // ---- soft shadows and sharper pixels, for whoever has a card to spare ----
+  const effects = { softShadows: false, sharp: false }, SHADOW = 2048;
+  const sunWas = new THREE.Vector3(), aimWas = new THREE.Vector3(), way = new THREE.Vector3(), aside = new THREE.Vector3(), over = new THREE.Vector3(), at = new THREE.Vector3();
+  let reach = 0;
+  function setEffect(name, is) {
+    if (!Object.hasOwn(effects, name)) throw new Error(`the stage has no effect called ${name}; it has ${Object.keys(effects).join(", ")}`);
+    const was = effects[name];
+    effects[name] = Boolean(is);
+    if (name === "sharp") sized = false;
+    else {
+      sunLight.castShadow = effects.softShadows;
+      renderer.shadowMap.enabled = effects.softShadows;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      if (effects.softShadows) sunLight.shadow.mapSize.set(SHADOW, SHADOW);
+      else { sunLight.shadow.map?.dispose(); sunLight.shadow.map = null; }
+    }
+    return was;
+  }
+  /** Draw the scene, with the light moved to where its shadows are looked at and put back afterwards. */
+  function render() {
+    if (!effects.softShadows) return renderer.render(scene, camera);
+    sunWas.copy(sunLight.position); aimWas.copy(sunLight.target.position);
+    way.subVectors(sunWas, aimWas).normalize();
+    // around what is looked at, or a little ahead when that is close by. The size goes in doublings, so it seldom changes
+    const far = camera.position.distanceTo(controls.target), want = Math.min(Math.max(1.2 * far, 80), 640);
+    if (want > reach || want < 0.4 * reach) reach = 80 * 2 ** Math.ceil(Math.log2(want / 80) - 1e-9);
+    camera.getWorldDirection(at).multiplyScalar(Math.max(far, 0.6 * reach)).add(camera.position);
+    const pixel = 2 * reach / SHADOW;
+    // by whole pixels of the shadow's own picture, or its edges would crawl as the camera moves
+    aside.crossVectors(sunLight.up, way).normalize(); over.crossVectors(way, aside);
+    const a = at.dot(aside), b = at.dot(over), c = at.dot(way);
+    at.set(0, 0, 0).addScaledVector(aside, Math.round(a / pixel) * pixel).addScaledVector(over, Math.round(b / pixel) * pixel).addScaledVector(way, c);
+    sunLight.target.position.copy(at); sunLight.position.copy(at).addScaledVector(way, 1000);
+    const { shadow } = sunLight, { camera: seen } = shadow;
+    if (seen.right !== reach) { Object.assign(seen, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 2000 }); seen.updateProjectionMatrix(); }
+    shadow.normalBias = 1.5 * pixel; shadow.bias = -0.0001;
+    renderer.render(scene, camera);
+    sunLight.position.copy(sunWas); sunLight.target.position.copy(aimWas);
+  }
+  undo.push(() => setEffect("softShadows", false));
 
   // ---- size ----
   let sized = false;
@@ -69,7 +110,7 @@ export function createStage(canvas) {
     if (sized || renderer.xr.isPresenting) return;         // the headset has its own
     sized = true;
     const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight);
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setPixelRatio(effects.sharp ? Math.min(1.5 * devicePixelRatio, 3) : Math.min(devicePixelRatio, 2));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
@@ -104,7 +145,7 @@ export function createStage(canvas) {
   }
   function cut(seconds) {
     if (lost || renderer.xr.isPresenting) return;
-    renderer.render(scene, camera);                        // the last picture again, as the canvas no longer has it; with what is left of one that still melts
+    render();                                              // the last picture again, as the canvas no longer has it; with what is left of one that still melts
     const { x, y } = renderer.getDrawingBufferSize(new THREE.Vector2()), was = new THREE.FramebufferTexture(x, y);
     renderer.copyFramebufferToTexture(new THREE.Vector2(), was);
     endMelt();
@@ -145,12 +186,18 @@ export function createStage(canvas) {
         fly(seconds);
         callback(seconds);
         melt(seconds);
-        renderer.render(scene, camera);
+        render();
       }));
     },
 
     /** Keep the picture as it is now, and let it melt into the next ones over so many seconds. Call it before the camera moves. */
     cut,
+
+    /**
+     * Turn on or off, both off at first: softShadows, that of every mesh with castShadow on every one with receiveShadow, up
+     * to 80 to 640 m round what is looked at; and sharp, half as many pixels again each way, 3 to a page's own at most. Gives what it was.
+     */
+    setEffect,
 
     /** A target from gpu.mjs as a texture that three.js materials can sample. The target still owns it. */
     texture(target) {

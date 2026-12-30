@@ -2,44 +2,15 @@
 // into the next, that the camera stays above what is really drawn, and that nothing flashes while it moves.
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { noChrome, openBrowser, sleep } from "./browser.mjs";
+import { noChrome, openBrowser } from "./browser.mjs";
+import { camerasPage } from "./cameras-page.mjs";
 
 let browser;
 describe("the cameras, on their page", { skip: noChrome }, () => {
   before(async () => { browser = await openBrowser(); });
   after(() => browser?.close());
 
-  /**
-   * The page with a clock of the test's own: tick(seconds) shows one more picture, and pass(n, seconds) lets n go by of which
-   * only the last is drawn, as nobody looks at the rest and software takes a second over each.
-   */
-  async function page(t, query = "", { width = 640, height = 400, calm = false } = {}) {
-    const p = await browser.open({ width, height, calm });
-    t.after(() => p.close());
-    const at = await p.run(() => location.origin);
-    await p.call("Page.addScriptToEvaluateOnNewDocument", { source: `{
-      let now = 0, due = [];
-      window.requestAnimationFrame = (f) => due.push(f);
-      window.cancelAnimationFrame = () => { due = []; };
-      window.tick = (seconds = 1 / 60) => { now += 1000 * seconds; const all = due; due = []; for (const f of all) f(now); };
-      window.pass = (n, seconds) => {
-        const { renderer } = stage, own = Object.hasOwn(renderer, "render"), { render } = renderer;
-        renderer.render = () => {};
-        for (let i = 1; i < n; i++) tick(seconds);
-        if (own) renderer.render = render; else delete renderer.render;
-        tick(seconds);
-      };
-      window.photo = () => {
-        const { gl } = stage, { drawingBufferWidth: w, drawingBufferHeight: h } = gl, out = new Uint8Array(4 * w * h);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, out);
-        return out;
-      };
-      window.differ = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return s / a.length; };
-    }` });
-    await p.call("Page.navigate", { url: `${at}/examples/cameras/index.html${query}` });
-    for (let i = 0; i < 400 && !(await p.run(() => Boolean(window.cameras)).catch(() => false)); i++) await sleep(100);
-    return p;
-  }
+  const page = (t, query, how) => camerasPage(browser, t, query, how);
 
   test("what is drawn under the camera is as far down as it takes it to be, on foot, over craters and at sea", async (t) => {
     const p = await page(t, "?camera=orbit", { width: 64, height: 64 });
@@ -133,9 +104,9 @@ describe("the cameras, on their page", { skip: noChrome }, () => {
       await p.drag([size.width / 2, 200], [size.width / 2 - 100, 200]);
       const turned = await look();
       assert.ok(ahead[0] * turned[2] - ahead[2] * turned[0] > 3, "a drag to the left looks right");
-      assert.deepEqual(await p.run(() => [...document.body.querySelectorAll("*")].filter((e) => e.checkVisibility() && !e.closest(".ts-settings") && !["CANVAS", "SCRIPT", "STYLE"].includes(e.tagName)).length), 0);
+      assert.deepEqual(await p.run(() => [...document.body.querySelectorAll("*")].filter((e) => e.checkVisibility({ visibilityProperty: true }) && !e.closest(".ts-settings") && !["CANVAS", "SCRIPT", "STYLE"].includes(e.tagName)).length), 0);
       const boxes = await p.run(() => { document.querySelector(".ts-settings-open").click(); return [...document.querySelectorAll(".ts-settings input")].map((b) => [b.parentElement.textContent, b.checked]); });
-      assert.deepEqual(boxes, [["a director films", false], ["clouds", true]]);
+      assert.deepEqual(boxes, [["a director films", false], ["binoculars", false], ["clouds", true], ["soft shadows", false], ["sharper pixels", false]]);
       for (const which of ["director", "orbit"]) {
         await p.run(() => document.querySelector(".ts-settings input").click());
         assert.equal(await name(), which);

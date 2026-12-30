@@ -25,9 +25,10 @@ const STYLE = `
 
 let made = 0;
 
-/** switches: [{ group, name, on, change(on) }]. With none there is no button. */
+/** switches: [{ group, name, on, change(on) }]. With none there is no button. set(name, on) shows a switch as on or off when something else changed it. */
 export function createSettingsPanel(switches) {
-  if (!switches.length) return { dispose() {} };
+  if (!switches.length) return { set() {}, dispose() {} };
+  const boxes = new Map();
   const el = (tag, set = {}, ...inside) => { const e = Object.assign(document.createElement(tag), set); e.append(...inside); return e; };
 
   const cross = el("button", { type: "button", textContent: "✕", ariaLabel: "Close" });
@@ -37,6 +38,7 @@ export function createSettingsPanel(switches) {
     panel.append(el("fieldset", {}, el("legend", { textContent: group }), ...switches.filter((s) => s.group === group).map((s) => {
       const box = el("input", { type: "checkbox", checked: Boolean(s.on) });
       box.addEventListener("change", () => s.change(box.checked));
+      boxes.set(s.name, box);
       return el("label", {}, el("span", { textContent: s.name }), box);
     })));
   }
@@ -62,6 +64,7 @@ export function createSettingsPanel(switches) {
   document.addEventListener("keydown", escape);
 
   return {
+    set(name, on) { const box = boxes.get(name); if (box) box.checked = Boolean(on); },
     dispose() {
       document.removeEventListener("pointerdown", outside);
       document.removeEventListener("keydown", escape);
