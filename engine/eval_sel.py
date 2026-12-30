@@ -6,6 +6,9 @@
 sel is the one installed (pip install selection-calculus), or a checkout of it named by SEL_PYTHON_SRC."""
 import json, os, pathlib, sys
 
+named = os.environ.get("SEL_PYTHON_SRC")
+if named and not any((pathlib.Path(named).expanduser() / at / "sel" / "__init__.py").is_file() for at in ("", "src")):
+    sys.exit(f"SEL_PYTHON_SRC is {named}, and there is no sel in it.")      # never quietly use another one
 sys.path.pop(0)                    # this folder: its own sel/ would be taken for the package
 
 if os.environ.get("SEL_PYTHON_SRC"):
