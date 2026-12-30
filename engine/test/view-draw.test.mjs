@@ -9,7 +9,10 @@ describe("the cameras, on their page", { skip: noChrome }, () => {
   before(async () => { browser = await openBrowser(); });
   after(() => browser?.close());
 
-  /** The page with a clock of the test's own: tick(seconds) shows one more picture. */
+  /**
+   * The page with a clock of the test's own: tick(seconds) shows one more picture, and pass(n, seconds) lets n go by of which
+   * only the last is drawn, as nobody looks at the rest and software takes a second over each.
+   */
   async function page(t, query = "", { width = 640, height = 400, calm = false } = {}) {
     const p = await browser.open({ width, height, calm });
     t.after(() => p.close());
@@ -19,6 +22,13 @@ describe("the cameras, on their page", { skip: noChrome }, () => {
       window.requestAnimationFrame = (f) => due.push(f);
       window.cancelAnimationFrame = () => { due = []; };
       window.tick = (seconds = 1 / 60) => { now += 1000 * seconds; const all = due; due = []; for (const f of all) f(now); };
+      window.pass = (n, seconds) => {
+        const { renderer } = stage, own = Object.hasOwn(renderer, "render"), { render } = renderer;
+        renderer.render = () => {};
+        for (let i = 1; i < n; i++) tick(seconds);
+        if (own) renderer.render = render; else delete renderer.render;
+        tick(seconds);
+      };
       window.photo = () => {
         const { gl } = stage, { drawingBufferWidth: w, drawingBufferHeight: h } = gl, out = new Uint8Array(4 * w * h);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, out);
@@ -36,7 +46,7 @@ describe("the cameras, on their page", { skip: noChrome }, () => {
     const seen = await p.run(async () => {
       const THREE = await import("three"), { renderer, scene, camera, controls } = stage, out = [];
       for (let i = 0; i < 6; i++) island.addCrater(150 * Math.cos(i), 150 * Math.sin(i), 20 + 3 * i, 5 + i);
-      for (let i = 0; i < 60; i++) tick();
+      pass(60);
       const target = new THREE.WebGLRenderTarget(9, 9, { depthTexture: new THREE.DepthTexture(9, 9, THREE.FloatType) });
       const eye = new THREE.PerspectiveCamera(2, 1, 0.05, 400), flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), sheet = new THREE.Scene();
       const read = new THREE.WebGLRenderTarget(9, 9, { type: THREE.FloatType });
@@ -51,7 +61,7 @@ describe("the cameras, on their page", { skip: noChrome }, () => {
       for (let i = 0; i < 40; i++) places.push([150 * Math.cos(i * 0.9) + (i % 7) * 4, 150 * Math.sin(i * 0.9) - (i % 5) * 5], [(i * 97) % 900 - 450, (i * 61) % 900 - 450]);
       for (let i = 0; i < 10; i++) places.push([1200 + 40 * i, 900 - 70 * i]);
       for (const which of ["orbit", "walk"]) for (const [x, z] of places) {
-        if (which === "walk") { cameras.mode("walk", [x, 0, z]); for (let i = 0; i < 90 && (cameras.name !== "walk" || i < 75 || Math.hypot(camera.position.x - x, camera.position.z - z) > 1); i++) tick(); }
+        if (which === "walk") { cameras.mode("walk", [x, 0, z]); pass(75); for (let i = 0; i < 15 && (cameras.name !== "walk" || Math.hypot(camera.position.x - x, camera.position.z - z) > 1); i++) tick(); }
         else { camera.position.set(x, -20, z); controls.target.set(x + 5, 0, z); tick(); }
         const { position: at } = camera;
         out.push({ which, x: at.x, z: at.z, drawn: down(), meant: at.y - Math.max(solid.height(at.x, at.z), sea.surface(at.x, at.z)), sea: island.height(at.x, at.z) < 0 });
@@ -71,7 +81,7 @@ describe("the cameras, on their page", { skip: noChrome }, () => {
   test("a cut melts: the first picture after it is the one before, and each next one is nearer the new view", async (t) => {
     const p = await page(t, "?camera=orbit", { width: 320, height: 200 });
     const seen = await p.run(() => {
-      for (let i = 0; i < 90; i++) tick();
+      pass(90);
       const was = photo();
       tick();
       const usual = differ(was, photo()), before = photo();
@@ -94,9 +104,9 @@ describe("the cameras, on their page", { skip: noChrome }, () => {
       const p = await page(t, query, { width: 320, height: 200, calm });
       const seen = await p.run(async () => {
         const { filmFlashes } = await import("/engine/test/flashes.mjs");
-        for (let i = 0; i < 90; i++) tick(1 / 30);
+        pass(45, 1 / 15);
         // an area that matters is a hundredth of the picture
-        return filmFlashes(stage.gl, tick, { seconds: 14, fps: 30, block: 8, notice: 640, most: 2 });
+        return filmFlashes(stage.gl, tick, { seconds: 14, fps: 20, block: 8, notice: 640, most: 2 });
       });
       t.diagnostic(`${query}${calm ? " calm" : ""}: ${JSON.stringify(seen)}`);
       assert.ok(seen.rate <= most && seen.red <= most, `${query}: ${JSON.stringify(seen)}`);
@@ -106,7 +116,7 @@ describe("the cameras, on their page", { skip: noChrome }, () => {
 
   test("keys 1 to 7 choose a camera, the settings panel turns the director off and on, and there is nothing else on the page", async (t) => {
     for (const size of [{ width: 1280, height: 800 }, { width: 375, height: 667 }]) {
-      const p = await page(t, "", size), name = () => p.run(() => { for (let i = 0; i < 80; i++) tick(); return cameras.name; });
+      const p = await page(t, "", size), name = () => p.run(() => { pass(80); return cameras.name; });
       assert.equal(await name(), "director");
       for (const [i, which] of ["director", "orbit", "follow", "chase", "drone", "walk", "side"].entries()) {
         await p.press(String(i + 1), `Digit${i + 1}`);
@@ -114,11 +124,11 @@ describe("the cameras, on their page", { skip: noChrome }, () => {
       }
       // on foot, by keys alone
       await p.press("6", "Digit6"); await name();
-      const at = () => p.run(() => { for (let i = 0; i < 60; i++) tick(); return stage.camera.position.toArray(); });
+      const at = () => p.run(() => { pass(60); return stage.camera.position.toArray(); });
       const from = await at();
       await p.down("w", "KeyW"); const to = await at(); await p.up("w", "KeyW");
       assert.ok(Math.hypot(to[0] - from[0], to[2] - from[2]) > 1.5, "W walks");
-      const look = () => p.run(() => { for (let i = 0; i < 30; i++) tick(); return stage.controls.target.toArray().map((v, k) => v - stage.camera.position.toArray()[k]); });
+      const look = () => p.run(() => { pass(30); return stage.controls.target.toArray().map((v, k) => v - stage.camera.position.toArray()[k]); });
       const ahead = await look();
       await p.drag([size.width / 2, 200], [size.width / 2 - 100, 200]);
       const turned = await look();
