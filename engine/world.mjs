@@ -75,6 +75,9 @@ export function createWorld({ seed = 1, dt = 1 / 60, maxSteps = 5, ground } = {}
       const without = absent(ground);
       p.part[what] = (...args) => (live(p) ? real.apply(p.part, args) : without(...args));
     }
+    // an hour is set at a moment, and a part that takes no step does not know which it is
+    const { setHour } = p.part;
+    if (typeof setHour === "function") p.part.setHour = (hour) => setHour.call(p.part, hour, steps * dt);
   }
 
   return {
