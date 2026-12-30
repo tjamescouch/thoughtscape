@@ -15,14 +15,14 @@ the question it exists to answer: can changing one english word change the maths
 - solve the constrained `3`D selection `kite(hx, hy, hz, len, t, want) = @[p: [3]] -want * wmag(p[0], p[1], p[2], t)` subject to `||p - hand||^2 <= len^2` and `p[1] - ground(p[0], p[2]) >= 12` every frame (`examples/kite/kite.sel`, `examples/kite/kite.mjs`), breaking exact ties in favor of the candidate nearest the kite's current position [partial: the search is local, and can settle on a lesser wind: of `150` random hands, a random sample found wind better by over `0.1 m/s` for `8` on a `36 m` string and `33` on `70 m`]
 - switch what the kite wants between strongest wind (`want = +1`, climbing into `~10 m/s` windward ridge lift) and calmest wind (`want = -1`, dropping into `~5 m/s` leeward shelter) with one keypress (`S`) or button click
 - trail the kite smoothly toward its chosen `@` target at no more than its `11 m/s` flight speed within the limits below
-- walk the player hand across the hill (`Arrow` keys, `22 m/s` along each axis, stopping at the edges of the field) and let out or reel in the string (`[` and `]`, `22 m/s`), pulling the kite along when tether tension demands it
+- walk the player hand across the hill (`Arrow` keys, `22 m/s` along each axis unless the kite would be pulled into the hill, stopping at the edges of the field) and let out or reel in the string (`[` and `]`, `22 m/s` where the kite can follow), pulling the kite along when tether tension demands it
 - render the `3`D hill, `3`D wind streamers (air following the wind's direction at `3.4` times its speed, brighter where it is faster), grass that all leans with the wind `1 m` above the hand (`2.7 m` above the ground), the cloud field, backlit `225`-point rippling cloth sail, drag-arc camera guides (allowing views from anywhere at least `0.6 m` above the hill, including underneath the sail, with the wheel zooming between `6 m` and `340 m`), and a live plain-English sentence restating what the kite is doing
 
 ## interfaces
 
 exposes:
 - `examples/kite/kite.sel` - two-line constrained `@` objective over [physical-field-engine](physical-field-engine.md)
-- `examples/kite/kite.mjs` - pure ES module exporting `SPEED`, `CLEAR`, `hold`, `kite`, `fly`, `ripple`, and `frame`
+- `examples/kite/kite.mjs` - pure ES module exporting `SPEED`, `CLEAR`, `LOW`, `hold`, `kite`, `pull`, `fly`, `ripple`, and `frame`
 - `examples/kite/index.html` - zero-build Three.js browser page playable via any static HTTP server (`cd examples/kite && npm start`)
 - `examples/kite/test/kite.test.mjs` and `examples/kite/check.mjs` - invariant unit suite and `sel` L-BFGS parity checker
 
@@ -33,8 +33,10 @@ depends on:
 ## invariants
 
 - the kite is never farther from the hand than `len` (`||pos - hand|| <= len + 1e-9`)
-- the kite is never within `12 m` of the hill when `len` permits (`pos[1] - ground(pos[0], pos[2]) >= 12 - 1e-6`), which is from `10.3 m` of string up, since straight above the hand is always open; on a shorter string it is `len` straight above the hand, and never under the ground on any. where walking raises the hill, or a short string is let out, faster than the kite can climb within the step limit below, this clearance gives way: the kite goes as clear as it can and climbs back (decided in review). walking hard at random on a `36 m` string, `1%` of steps are low, by up to `7.4 m` and for up to `0.8 s`
-- the kite's own flying never moves it further in a step than `11 m/s * dt` plus the distance the player hand walked during that step. a string reeled in faster than that pulls the kite with it, and at the ground itself the kite is lifted however far it takes (decided in review)
+- the kite is never within `12 m` of the hill when `len` permits (`pos[1] - ground(pos[0], pos[2]) >= 12 - 1e-6`), which is from `10.3 m` of string up, since straight above the hand is always open; on a shorter string it is `len` straight above the hand. where walking raises the hill faster than the kite can climb within the step limit below, this clearance gives way: the kite goes as clear as it can and climbs back (decided in review)
+- the kite is never within `9.5 m` of the hill at all, so never under the ground: where walking on would bring it nearer, the hand slows. holding a walking key and reeling, over `256` plans, the hand slowed on `0.8%` of steps and the kite was under `12 m` for at most `1.4 s` at a time
+- the sail stands about `5 m` above and below the kite's middle, and stays off the hill [partial: on the steepest slopes a corner can brush the grass, by up to `0.4 m` in `4` of the `256` plans]
+- per-step kite displacement never exceeds `11 m/s * dt` plus the distance the player hand walked during that step. the string runs only as fast as the kite can fly with it: a taut one reels in at `11 m/s`, and one let out from under `10.3 m` waits for the kite to climb
 - given the same starting position, inputs and time steps, the flight trajectory is bit-for-bit identical across runs
 - the hill drawn is the engine's height map; the land past the field, the haze, the turf's grain and the sky are only drawing
 - flipping `want` from `+1` (`strongest`) to `-1` (`calmest`) moves the kite by `> 10 m` into calmer air (`> 1 m/s` lower wind speed)
