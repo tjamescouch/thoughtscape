@@ -68,12 +68,14 @@ export async function openBrowser() {
     const call = (method, params) => send(method, params, sessionId), problems = [];
     let loaded;
     const ready = new Promise((done) => { loaded = done; });
+    // that reading back from the card is slow is no news to a test that reads back
+    const slow = (text) => /GPU stall due to ReadPixels/.test(text);
     hears.add((m) => {
       if (m.sessionId !== sessionId) return;
       if (m.method === "Page.loadEventFired") loaded();
       if (m.method === "Runtime.exceptionThrown") problems.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
       if (m.method === "Runtime.consoleAPICalled" && ["error", "warning"].includes(m.params.type)) problems.push(m.params.args.map((a) => a.value ?? a.description).join(" "));
-      if (m.method === "Log.entryAdded" && ["error", "warning"].includes(m.params.entry.level)) problems.push(m.params.entry.text);
+      if (m.method === "Log.entryAdded" && ["error", "warning"].includes(m.params.entry.level) && !slow(m.params.entry.text)) problems.push(m.params.entry.text);
     });
     for (const domain of ["Runtime", "Log", "Page"]) await call(`${domain}.enable`);
     const size = (w, h) => call("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false });

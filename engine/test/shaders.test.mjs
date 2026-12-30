@@ -3,6 +3,10 @@
 //
 // A shader counts in 32 bits. What that alone costs a function at a point is measured, by running its javascript with
 // every step nudged by about as much as 32 bits round it. The shader may differ by 1e-5 of the value, plus four times that.
+//
+// Where the machine has no card, as in CI, Chrome counts in its place, and its own sin is wrong by up to 2e-4.
+// That cannot show the 1e-5, only that the text compiles and is the right function: there the limit is 1e-3 of the
+// largest value, and the test says so. Run this on a machine with a card after changing a .sel.
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -35,17 +39,20 @@ describe("shader text", { skip: noChrome }, () => {
         const got = await page.run(language === "glsl" ? runGlsl : runWgsl, g.part, cases, COUNT);
         if (got === null) return t.skip(`this Chrome has no ${language === "glsl" ? "float targets" : "WebGPU"}`);
 
+        const { emulated, values } = got;
+        if (emulated) t.diagnostic(`no graphics card here (${emulated}): checked to 1e-3 of the largest value, not to 1e-5`);
         const js = await import(new URL(`gen/${g.part}.mjs`, g.root)), shaken = await nudged(g);
         for (const { name, points } of cases) {
           let shown = 0;
+          const largest = Math.max(...(points ?? [null]).map((p) => Math.abs(p ? js[name](...p) : js[name])).filter(Number.isFinite));
           (points ?? [null]).forEach((p, i) => {
             const want = p ? js[name](...p) : js[name];
             if (!Number.isFinite(want)) return;             // a shader need not say nan
             shown++;
             let costs = 0;
             for (let k = 0; p && k < 8; k++) costs = Math.max(costs, Math.abs(shaken[name](...p) - want) || 0);
-            const off = Math.abs(got[name][i] - want);
-            assert.ok(off <= 1e-5 * Math.abs(want) + 4 * costs, `${name}(${p ?? ""}) is ${got[name][i]} in ${language} and ${want} in javascript, off by ${off}; rounding costs ${costs}`);
+            const off = Math.abs(values[name][i] - want);
+            assert.ok(off <= (emulated ? 1e-3 * largest : 1e-5 * Math.abs(want)) + 4 * costs, `${name}(${p ?? ""}) is ${values[name][i]} in ${language} and ${want} in javascript, off by ${off}; rounding costs ${costs}`);
           });
           assert.ok(shown > 0, `${name} has no value at any point tried`);
         }
@@ -59,7 +66,8 @@ describe("shader text", { skip: noChrome }, () => {
 
 async function runGlsl(part, cases, count) {
   const { createGpu } = await import("/engine/gpu.mjs");
-  const gpu = createGpu(document.querySelector("canvas").getContext("webgl2")), out = {};
+  const gl = document.querySelector("canvas").getContext("webgl2"), gpu = createGpu(gl), out = {};
+  const card = gl.getParameter(gl.getExtension("WEBGL_debug_renderer_info")?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
   if (!gpu.floatTargets) return null;
   for (const { name, text, points } of cases) {
     const takes = points?.[0].length ?? 0, rows = Math.max(1, Math.ceil(takes / 4)), data = new Float32Array(count * rows * 4);
@@ -72,7 +80,7 @@ async function runGlsl(part, cases, count) {
     out[name] = [...to.read()].filter((_, i) => i % 4 === 0).map((x) => (Number.isFinite(x) ? x : String(x)));
   }
   gpu.dispose();
-  return out;
+  return { emulated: /swiftshader|llvmpipe|software/i.exec(card)?.[0], values: out };
 }
 
 async function runWgsl(part, cases, count) {
@@ -97,5 +105,6 @@ async function runWgsl(part, cases, count) {
     out[name] = [...new Float32Array(read.getMappedRange())].map((x) => (Number.isFinite(x) ? x : String(x)));
   }
   device.destroy();
-  return out;
+  const { vendor, architecture, device: model, description } = adapter.info;
+  return { emulated: /swiftshader|llvmpipe|software/i.exec([vendor, architecture, model, description].join(" "))?.[0], values: out };
 }
