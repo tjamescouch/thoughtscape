@@ -10,7 +10,7 @@ plain-english specification authoring workflow, live restatement preview, and wo
 ## capabilities
 
 - trace every browser physical function back to its exact `.sel` definition and corresponding plain-English specification rule (`engine/field.mjs`, `examples/kite/kite.mjs`) [partial: every function names its `.sel` line, but the engine's name no English sentence, and nothing leads from a sentence to its `.sel`]
-- translate an edited plain-English OWL sentence automatically into `.sel` mathematics via an LLM, check compilation and frame-time budgets, present a plain-English restatement alongside a small moving preview, and commit the change only upon player approval [not-implemented: live LLM OWL-sentence-to-.sel compiler, moving diff preview, and approval gate UI]
+- translate an edited plain-English OWL sentence automatically into `.sel` mathematics via an LLM, check compilation, the limits the sentence names, and frame-time budgets, present a plain-English restatement alongside a small moving preview, and commit the change only upon player approval [not-implemented: live LLM OWL-sentence-to-.sel compiler, moving diff preview, and approval gate UI]
 - decide for each sentence whether it is maths, written in `.sel`, or bookkeeping, written in ordinary code [not-implemented: waits on the compiler above]
 - rebuild only what came from a sentence when that sentence changes [not-implemented: waits on the compiler above]
 - when a sentence can be read two ways, ask which, with a preview of each; when it has no solution, say so and keep the last approved piece; when its piece is too slow for the time step, refuse it and name the sentence [not-implemented: waits on the compiler above] [unclear: how many milliseconds of a step may one sentence spend?]
