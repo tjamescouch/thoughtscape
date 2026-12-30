@@ -8,9 +8,9 @@ const ALL = CELLS * CELLS, SIDE = 64;                        // SIDE: the block 
 const WEIGH = [0.36, 0.30, 0.22, 0.12];                      // how much of the shade each layer makes
 const smooth = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
 
-/** Two kinds of noise in one block that repeats: lumps, and round billows. */
+/** Three kinds of noise in one block that repeats: lumps, round billows, and grain. */
 function lumps(random) {
-  const out = new Uint8Array(SIDE ** 3 * 2);
+  const out = new Uint8Array(SIDE ** 3 * 4);
   const layer = (waves) => {
     const at = Float32Array.from({ length: waves ** 3 }, random.next), values = new Float32Array(SIDE ** 3);
     const place = Array.from({ length: SIDE }, (_, i) => { const x = i / SIDE * waves, a = Math.floor(x), f = x - a; return [a, (a + 1) % waves, f * f * (3 - 2 * f)]; });
@@ -23,8 +23,9 @@ function lumps(random) {
   };
   const [a, b, c, d, round] = [4, 8, 16, 32, 9].map(layer);
   for (let i = 0; i < a.length; i++) {
-    out[2 * i] = 255 * (0.54 * a[i] + 0.26 * b[i] + 0.13 * c[i] + 0.07 * d[i]);
-    out[2 * i + 1] = 255 * (1 - Math.abs(2 * round[i] - 1));
+    out[4 * i] = 255 * (0.54 * a[i] + 0.26 * b[i] + 0.13 * c[i] + 0.07 * d[i]);
+    out[4 * i + 1] = 255 * (1 - Math.abs(2 * round[i] - 1));
+    out[4 * i + 2] = 256 * random.next();                    // where along its first stride a pixel starts, or strides would show as bands
   }
   return out;
 }
@@ -70,7 +71,7 @@ void main() {
   float up = abs(way.y) < 1e-5 ? 1e-5 : way.y, a = (LOW - from.y) / up, b = (HIGH - from.y) / up;
   float start = max(min(a, b), 0.0), end = min(min(max(a, b), length(at - from)), start + 3400.0);
   if (end <= start + 1.0 || start > REACH * 1.4) discard;
-  float stride = (end - start) / float(STEPS), first = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  float stride = (end - start) / float(STEPS), first = texelFetch(lumps, ivec3(ivec2(gl_FragCoord.xy) * ivec2(37, 23) % 64, int(gl_FragCoord.x / 64.0 + gl_FragCoord.y / 7.0) % 64), 0).b;
   for (int i = 0; i < STEPS; i++) {
     if (left < 0.025) break;
     float t = start + (float(i) + first) * stride;
@@ -127,8 +128,6 @@ export function makeClouds(stage, { wind, ground, sun, random, cover = 0.5 }) {
       return t;
     };
     const noise = new THREE.Data3DTexture(block, SIDE, SIDE, SIDE);
-    noise.format = THREE.RGFormat;
-    noise.unpackAlignment = 1;
     noise.wrapS = noise.wrapT = noise.wrapR = THREE.RepeatWrapping;
     noise.magFilter = noise.minFilter = THREE.LinearFilter;
     noise.needsUpdate = true;

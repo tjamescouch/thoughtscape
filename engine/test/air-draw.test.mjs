@@ -237,8 +237,11 @@ describe("sky, clouds, grass and streamers, drawn", { skip: noChrome }, () => {
       await p.press("Escape");
       assert.equal(await p.run(() => document.querySelector(".ts-settings-panel").hidden), true);
       const was = await p.run(() => stage.camera.position.toArray());
-      await p.down("w", "KeyW"); await sleep(400); await p.up("w", "KeyW");
-      assert.notDeepEqual(await p.run(() => stage.camera.position.toArray()), was);
+      await p.down("w", "KeyW");
+      let moved = false;                                     // a frame takes a second where there is no card
+      for (let i = 0; i < 300 && !moved; i++) { await sleep(100); moved = await p.run((was) => stage.camera.position.toArray().some((v, i) => v !== was[i]), was); }
+      await p.up("w", "KeyW");
+      assert.ok(moved, "W flies");
       assert.deepEqual(p.problems, []);
     });
   }
