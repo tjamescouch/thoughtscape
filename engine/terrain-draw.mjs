@@ -149,7 +149,7 @@ const GROUND_COLOUR = `
   #else
     vec3 tsFace = normalize(tsUp);
   #endif
-  float tsFar = length(tsAt - cameraPosition), tsSteep = clamp(1.0 - abs(tsFace.y), 0.0, 1.0), tsGrit = 0.0, tsRock = 0.0, tsWet = 0.0;
+  float tsFar = length(tsAt - cameraPosition), tsSteep = clamp(1.0 - abs(tsFace.y), 0.0, 1.0), tsGrit = 0.0, tsRock = 0.0, tsWet = 0.0, tsSunk = 0.0;
   float tsMed = 0.0, tsFine = 0.0, tsMicro = 0.0;
   vec4 tsOver = texture2D(tsCover, tsAt.xz / tsSize + 0.5);
   if (tsMaterial > 0.5) {
@@ -173,6 +173,7 @@ const GROUND_COLOUR = `
     if (tsWet > 0.001) {
       diffuseColor.rgb *= mix(1.0, 0.58, tsWet);
       if (under > 0.0) {
+        tsSunk = tsWet * smoothstep(0.0, 0.3 * tsReach, under);
         vec2 a = tsAt.xz * 0.34 + vec2(tsTime * 0.21, -tsTime * 0.15), b = mat2(0.8, -0.6, 0.6, 0.8) * (tsAt.xz * 0.39) + vec2(-tsTime * 0.17, tsTime * 0.19);
         float glow = pow(clamp(1.0 - abs(tsNoise(a) + tsNoise(b) - 1.0), 0.0, 1.0), 3.6) * smoothstep(0.0, 0.3, under) * (1.0 - smoothstep(0.3, 12.0, under));
         vec3 bed = diffuseColor.rgb + mix(tsShallow, vec3(0.95, 0.98, 1.0), 0.55) * glow * 0.52 * tsReach;
@@ -298,7 +299,10 @@ export function makeTerrainView(stage, ground, { biome, sun, shade, water } = {}
         float tsAir = tsOpen(tsAt);
         reflectedLight.indirectDiffuse *= tsAir;
         reflectedLight.indirectSpecular *= tsAir * (1.0 - 0.6 * tsRock);
-        reflectedLight.directDiffuse *= mix(1.0, tsAir, 0.35);`);
+        reflectedLight.directDiffuse *= mix(1.0, tsAir, 0.35);
+        // wet ground shines in air. Under water it does not: the shine is the water's own, and the water draws it
+        reflectedLight.directSpecular *= 1.0 - tsSunk;
+        reflectedLight.indirectSpecular *= 1.0 - tsSunk;`);
   };
   material.customProgramCacheKey = () => "ts-terrain";
 

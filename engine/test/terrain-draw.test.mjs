@@ -306,6 +306,26 @@ describe("the ground, drawn", { skip: noChrome }, () => {
     assert.equal(await moves(), 0);
   });
 
+  test("the bed under water does not glint in a high sun, and wet ground above it does", async (t) => {
+    const p = await withGround(t);
+    const [bed, damp] = await p.run(() => {
+      stage.sunLight.position.set(0, 1000, 0); stage.sunLight.intensity = 3; stage.scene.background = null;
+      stage.camera.position.set(0, 300, 1); stage.controls.target.set(0, 0, 0); stage.controls.update();
+      // rippled like the island's bed, so that some of it always faces halfway to the sun; the water over it, or just below it
+      return [-20, 0.05].map((level) => {
+        const ground = { version: 0, height: (x, z) => level + 2 * Math.sin(x / 15) * Math.sin(z / 15) * (level < 0), gradX: (x, z) => 2 / 15 * Math.cos(x / 15) * Math.sin(z / 15) * (level < 0), gradZ: (x, z) => 2 / 15 * Math.sin(x / 15) * Math.cos(z / 15) * (level < 0) };
+        const view = make(ground, { sun: (t, out) => { out[0] = out[2] = 0; out[1] = 1; return out; }, water: { surface: () => 0, isWet: () => true } });
+        const at = photo(view);
+        view.dispose();
+        let white = 0;
+        for (let k = 0; k < at.length; k += 4) white = Math.max(white, Math.min(at[k], at[k + 1], at[k + 2]));
+        return white;
+      });
+    });
+    assert.ok(bed < 60, `the bed's brightest place is ${bed} of 255 in every colour`);
+    assert.ok(damp > 150, `damp ground's brightest place is ${damp}`);
+  });
+
   test("jungle is a forest, and nothing grows where leaves would be red", async (t) => {
     const p = await withGround(t);
     const stands = await p.run(() => Object.fromEntries(["beach", "jungle", "martian"].map((n) => { const v = make(makeIsland({ seed: 31337 }), { biome: biome(n) }); finish(v); const { plants } = v; v.dispose(); return [n, plants]; })));
