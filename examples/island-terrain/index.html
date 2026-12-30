@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Island</title>
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { height: 100%; margin: 0; overflow: hidden; background: #0a0f1a; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+</style>
+<canvas role="img" aria-label="An island that is cratered every few seconds. Drag to turn, wheel to zoom, W A S D or arrows to fly."></canvas>
+<script type="importmap">{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }</script>
+<script type="module">
+// A bare island, cratered every few seconds; once there are twelve craters, each new one undoes the oldest.
+// For a person who asked for reduced motion, six are there from the start and no more come.
+// ?biome=arctic, or another of biomes.mjs, and ?seed=7 show other islands.
+import * as THREE from "three";
+import { biome, BIOME_NAMES } from "../../engine/biomes.mjs";
+import { createSettingsPanel } from "../../engine/settings-panel.mjs";
+import { createStage } from "../../engine/stage.mjs";
+import { makeTerrainView } from "../../engine/terrain-draw.mjs";
+import { makeIsland } from "../../engine/terrain.mjs";
+import { createWorld } from "../../engine/world.mjs";
+
+const asked = new URLSearchParams(location.search), name = asked.get("biome"), seed = Number(asked.get("seed") ?? 31337) || 0;
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const colours = biome(BIOME_NAMES.includes(name) ? name : "beach");
+const ground = makeIsland({ seed }), stage = createStage(document.querySelector("canvas")), world = createWorld({ seed, ground });
+
+// A still sea at y = 0, only so that there is a shore: a flat sheet, and the two functions that say where it is wet.
+const water = { surface: (x, z) => Math.max(0, ground.height(x, z)), isWet: (x, z) => ground.height(x, z) < 0 };
+const colour = (c) => new THREE.Color().setRGB(...c, THREE.SRGBColorSpace);
+const sea = new THREE.Mesh(new THREE.CircleGeometry(24000, 96).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: colour(colours.sea), roughness: 0.35, transparent: true, opacity: 0.55 }));
+const deep = new THREE.Mesh(sea.geometry, new THREE.MeshBasicMaterial({ color: colour(colours.sea) }));
+deep.position.y = -90;                                       // it hides the land's square edge
+stage.scene.add(sea, deep);
+stage.scene.background = colour(colours.fog);
+stage.scene.fog = new THREE.FogExp2(stage.scene.background, 0.00018);
+
+const view = world.add("terrain", makeTerrainView(stage, ground, { biome: colours, water }));
+world.add("craters", (random) => {
+  const { range } = random.stream("places"), ids = [];
+  let next = 3;
+  const crater = () => {
+    let x, z, tries = 0;
+    do { x = range(-420, 420); z = range(-320, 320); } while (ground.height(x, z) < 4 && ++tries < 40);
+    const radius = range(16, 34);
+    ids.push(ground.addCrater(x, z, radius, radius * range(0.35, 0.5)));
+    if (ids.length > 12) ground.removeCrater(ids.shift());
+  };
+  if (calm.matches) for (let i = 0; i < 6; i++) crater();
+  return {
+    phase: "effects",
+    step(t) {
+      if (t < next) return;
+      next = t + 4;
+      if (!calm.matches) crater();
+    },
+    setOn() {}, dispose() {},
+  };
+});
+
+stage.camera.position.set(-560, 330, 760);
+stage.controls.target.set(0, 40, 0);
+stage.controls.update();
+createSettingsPanel([
+  ["refine", "finer mesh"], ["smooth", "curved surface"], ["shadows", "sun and soft shadows"], ["material", "rock, grain and wet shore"], ["plants", "trees and boulders"],
+].map(([effect, says]) => ({ group: "Terrain", name: says, on: true, change: (on) => view.setEffect(effect, on) })));
+
+stage.frame((seconds) => {
+  world.advance(seconds);
+  world.draw({ camera: stage.camera });
+});
+Object.assign(window, { stage, world, ground, view });        // for the console, and for the test
+</script>

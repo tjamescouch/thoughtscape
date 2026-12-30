@@ -48,8 +48,19 @@ export async function openBrowser() {
   const socket = new WebSocket(address);
   await new Promise((done, fail) => { socket.onopen = done; socket.onerror = fail; });
 
-  let id = 0;
+  let id = 0, dead = null, lose;
   const waiting = new Map(), hears = new Set();
+  // If Chrome stops, whatever waits for it fails at once instead of for ever.
+  const lost = new Promise((_, reject) => { lose = reject; });
+  lost.catch(() => {});
+  const died = () => {
+    dead ??= new Error("Chrome stopped in the middle of a test");
+    lose(dead);
+    for (const { reject } of waiting.values()) reject(dead);
+    waiting.clear();
+  };
+  child.once("exit", died);
+  socket.onclose = died;
   socket.onmessage = ({ data }) => {
     const m = JSON.parse(data);
     if (!m.id) { for (const f of hears) f(m); return; }
@@ -58,6 +69,7 @@ export async function openBrowser() {
     if (m.error) reject(new Error(m.error.message)); else resolve(m.result);
   };
   const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
+    if (dead) return reject(dead);
     waiting.set(++id, { resolve, reject });
     socket.send(JSON.stringify({ id, method, params, sessionId }));
   });
@@ -82,7 +94,7 @@ export async function openBrowser() {
     await size(width, height);
     if (calm) await call("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
     await call("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/` });
-    await ready;
+    await Promise.race([ready, lost]);
 
     const key = (type, name, code, modifiers = 0) => call("Input.dispatchKeyEvent", { type, key: name, code, modifiers,
       windowsVirtualKeyCode: { Enter: 13, Tab: 9, Escape: 27, " ": 32 }[name], ...(type === "keyDown" && { text: { Enter: "\r", " ": " " }[name] }) });
@@ -108,8 +120,9 @@ export async function openBrowser() {
 
   return {
     open,
+    pid: child.pid,
     async close() {
-      const gone = new Promise((done) => { child.once("exit", done); });
+      const gone = child.exitCode !== null || child.signalCode ? null : new Promise((done) => { child.once("exit", done); });
       await send("Browser.close").catch(() => {});
       await gone;
       server.close(); server.closeAllConnections();

@@ -1,0 +1,40 @@
+-- The ground: a seeded island, the hole a crater makes in it, and how loose sand moves.
+-- Compiled by engine/tools/compile_sel.py into engine/gen/terrain.mjs and engine/gen/terrain.glsl.mjs.
+-- compile: range x -1700 1700
+-- compile: range z -1700 1700
+-- compile: range seed 0 2000
+-- compile: range c0 0.7 1.4
+-- compile: range c1 0.7 1.4
+-- compile: range c2 -24 24
+-- compile: range ox -9 9
+-- compile: range oz -9 9
+-- compile: range radius 4 16
+-- compile: range depth 1 6
+-- compile: range r 0 1.5
+-- compile: range rest 0.3 0.9
+-- compile: range gx -2 2
+-- compile: range gz -2 2
+-- compile: range speed 0 4
+-- compile: range deep 0.01 3
+
+-- Hair trigger's island, terrain_seeded in its src/sel/hair_trigger_ballistics.sel, by the same author, MIT: unchanged.
+-- Hills, ridges, valleys and ripples whose places and sizes come from a seed and three shape numbers: c0 scales the
+-- hills, c1 the ripples, and c2 shifts things along z, in metres. Two falloffs sink the outside into the sea.
+height(x, z, seed, c0, c1, c2) = (23.0 + 4.2 * sin(seed * 1.13)) * exp(-(((x + 580.0 + 22.0 * cos(seed * 0.71)) / 92.0)^2 + ((z + 24.0 * sin(seed * 0.53) - 0.5 * c2) / 195.0)^2)) + (23.5 + 4.2 * cos(seed * 1.37)) * exp(-(((x - 580.0 + 22.0 * sin(seed * 0.83)) / 92.0)^2 + ((z - 24.0 * cos(seed * 0.61) + 0.5 * c2) / 195.0)^2)) + c0 * (30.0 + 42.0 * sin(seed * 2.71)) * exp(-(((x + 135.0 * sin(seed * 1.73)) / (95.0 + 38.0 * cos(seed * 1.19)))^2 + ((z + 110.0 * cos(seed * 1.91) + c2) / (130.0 + 46.0 * sin(seed * 1.43)))^2)) + c0 * (26.0 + 28.0 * cos(seed * 3.17)) * exp(-(((x - 165.0 * cos(seed * 2.09)) / 108.0)^2 + ((z - 118.0 * sin(seed * 2.31) - c2) / 145.0)^2)) - (42.0 + 6.5 * cos(seed * 1.57)) * exp(-(((x + 315.0 + 32.0 * sin(seed * 1.29)) / 108.0)^2 + ((z - 165.0 - 24.0 * cos(seed * 0.97)) / 145.0)^2)) - (42.0 + 6.5 * sin(seed * 1.83)) * exp(-(((x - 315.0 - 32.0 * cos(seed * 1.47)) / 108.0)^2 + ((z + 165.0 + 24.0 * sin(seed * 1.07)) / 145.0)^2)) - (64.0 + 8.5 * sin(seed * 2.05)) * exp(-(((x - 85.0 * sin(seed * 1.11)) / 360.0)^2 + ((z - 540.0 - 35.0 * cos(seed * 1.39)) / 185.0)^2)) - (56.0 + 7.5 * cos(seed * 2.43)) * exp(-(((x + 85.0 * cos(seed * 1.23)) / 320.0)^2 + ((z + 235.0 + 28.0 * sin(seed * 1.63)) / 120.0)^2)) + c0 * (74.0 + 168.0 * (0.5 + 0.5 * sin(seed * 2.23))) * exp(-(((x + 560.0 + 240.0 * sin(seed * 1.61)) / (135.0 + 58.0 * cos(seed * 2.41)))^2 + ((z + 495.0 + 155.0 * cos(seed * 1.41)) / (128.0 + 48.0 * sin(seed * 1.89)))^2)) + c0 * (68.0 + 186.0 * (0.5 + 0.5 * cos(seed * 2.57))) * exp(-(((x + 275.0 * cos(seed * 1.97)) / (148.0 + 64.0 * sin(seed * 2.13)))^2 + ((z + 530.0 + 150.0 * sin(seed * 1.67)) / (138.0 + 54.0 * cos(seed * 2.29)))^2)) + c0 * (72.0 + 172.0 * (0.5 + 0.5 * sin(seed * 2.89 + 1.1))) * exp(-(((x - 560.0 + 240.0 * cos(seed * 2.81)) / (135.0 + 58.0 * sin(seed * 1.79)))^2 + ((z + 485.0 + 155.0 * sin(seed * 2.03)) / (128.0 + 48.0 * cos(seed * 1.53)))^2)) + c0 * (56.0 + 128.0 * (0.5 + 0.5 * cos(seed * 3.41))) * exp(-(((x + 785.0 + 95.0 * sin(seed * 2.63)) / 142.0)^2 + ((z + 145.0 * cos(seed * 1.33) + c2) / 195.0)^2)) + c0 * (56.0 + 132.0 * (0.5 + 0.5 * sin(seed * 3.67))) * exp(-(((x - 785.0 + 95.0 * cos(seed * 2.47)) / 142.0)^2 + ((z - 145.0 * sin(seed * 1.51) - c2) / 195.0)^2)) + c0 * (44.0 + 124.0 * (0.5 + 0.5 * sin(seed * 3.11))) * exp(-(((x + 280.0 + 185.0 * sin(seed * 2.37)) / 122.0)^2 + ((z + 345.0 + 125.0 * cos(seed * 2.73)) / 116.0)^2)) + c0 * (44.0 + 128.0 * (0.5 + 0.5 * cos(seed * 3.37))) * exp(-(((x - 280.0 + 185.0 * cos(seed * 2.53)) / 122.0)^2 + ((z + 335.0 + 125.0 * sin(seed * 2.91)) / 116.0)^2)) + c0 * (46.0 + 120.0 * (0.5 + 0.5 * cos(seed * 1.93))) * exp(-(((x + 375.0 + 205.0 * cos(seed * 1.69)) / 138.0)^2 + ((z - 445.0 + 125.0 * sin(seed * 2.17)) / 128.0)^2)) + c0 * (46.0 + 122.0 * (0.5 + 0.5 * sin(seed * 2.11))) * exp(-(((x - 375.0 + 205.0 * sin(seed * 1.87)) / 138.0)^2 + ((z - 435.0 + 125.0 * cos(seed * 2.33)) / 128.0)^2)) + c1 * 11.2 * sin(0.011 * c1 * (x * cos(seed * 0.77) - z * sin(seed * 0.77)) + seed * 1.7) * cos(0.014 * c1 * (x * sin(seed * 0.77) + z * cos(seed * 0.77)) - seed * 1.3) + c1 * 5.8 * sin(0.031 * c1 * x - 0.027 * c1 * z + seed * 2.3) + 2.4 * cos(0.078 * x + 0.072 * z - seed * 0.9) + 1.15 * sin(0.16 * x - 0.14 * z + seed * 1.4) + 9.5 - 42.0 * (1.0 - exp(-(((((x + 115.0 * sin(0.0045 * z + seed * 1.31) + 64.0 * cos(0.009 * z - seed * 0.73)) / 1120.0)^2) + (((z + 105.0 * cos(0.0045 * x - seed * 1.17) + 58.0 * sin(0.0095 * x + seed * 0.89)) / 940.0)^2))^3))) - 123.0 * (1.0 - exp(-((((x + 150.0 * sin(0.0019 * z + seed * 0.61) + 67.5 * sin(0.0061 * z - seed * 1.37)) / (1250.0 * (1.0 + 0.06 * sin(seed * 0.47))))^2)^10 + (((z + 150.0 * cos(0.0021 * x - seed * 0.79) + 67.5 * cos(0.0057 * x + seed * 1.21)) / (1050.0 * (1.0 + 0.06 * cos(seed * 0.53))))^2)^10)))
+height_gx(x, z, seed, c0, c1, c2) = '[x] height(x, z, seed, c0, c1, c2)
+height_gz(x, z, seed, c0, c1, c2) = '[z] height(x, z, seed, c0, c1, c2)
+
+-- How far a crater lowers the ground at (ox, oz) metres from its middle. The first factor is the bowl of hair trigger's
+-- rules, which stopped short at two radii. The second brings it to 0 there, in height and in slope.
+crater(ox, oz, radius, depth) = depth * exp(-(ox^2 + oz^2) / (0.65 * radius^2)) * max(0, 1 - ((ox^2 + oz^2) / (4 * radius^2))^4)^2
+crater_gx(ox, oz, radius, depth) = '[ox] crater(ox, oz, radius, depth)
+crater_gz(ox, oz, radius, depth) = '[oz] crater(ox, oz, radius, depth)
+
+-- The rest is loose sand. It uses no sine, exponential or power, so every browser moves the same grains.
+-- The shape of a heap or a hole, by distance from its middle over its radius.
+heap(r) = max(0, 1 - r^2)^2
+-- The share of a slope that is too steep for sand to rest on.
+slide(gx, gz, rest) = max(0, 1 - rest / sqrt(gx^2 + gz^2 + 1e-12))
+-- Metres of sand that water can carry over each square metre: none below 0.2 m/s, more when fast and shallow, and never
+-- more than a quarter of its depth.
+held(speed, deep) = min(0.25 * deep, 0.01 * max(0, speed^2 - 0.04) / (1 + 2 * deep))
