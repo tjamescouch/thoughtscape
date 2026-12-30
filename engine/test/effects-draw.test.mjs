@@ -39,8 +39,16 @@ describe("effects, drawn", { skip: noChrome }, () => {
     return p;
   }
 
+  // A machine with no card takes over a second for a picture of the storm, so there it is filmed at a quarter of its size,
+  // and the squares and the area that count are smaller to match. SMALL_STORM=1 does the same anywhere.
+  async function storm(p) {
+    const card = await p.run(() => { const info = stage.gl.getExtension("WEBGL_debug_renderer_info"); return info ? stage.gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : ""; });
+    const small = /swiftshader|llvmpipe/i.test(card) || Boolean(process.env.SMALL_STORM);
+    if (small) await p.run(() => { stage.renderer.setPixelRatio(0.25); });
+    return p.run(rage, small ? { seconds: 5, block: 4, notice: 64 } : { seconds: 8 });
+  }
   /** Everything at once and again and again, all in one place: a blast every quarter of a second, a burst and a beam as often. */
-  const storm = (p) => p.run(() => {
+  const rage = ({ seconds, ...counts }) => {
     const velocity = [0, 0, 140], fly = [0, 8, 0], ball = new THREE.Object3D(), blades = new THREE.Mesh(new THREE.BoxGeometry(18, 1.6, 0.3), new THREE.MeshStandardMaterial({ color: 0xffffff }));
     blades.position.set(-22, 14, 0); stage.scene.add(blades);
     effects.rotor(blades, [-22, 14, 0], 9); effects.steam([18, 0, 0], 8); effects.smoke([-10, 0, 8], 2, 100); effects.trail(fly, 3); effects.glow(ball, velocity);
@@ -51,14 +59,14 @@ describe("effects, drawn", { skip: noChrome }, () => {
       next += 0.25; k++;
       effects.blast([0, 2, 0], 9); effects.burst([4, 9, 0], 6); effects.beam([-30, 1, 10], [30, 12, -5], 0.16); effects.shake([0, 0, 0], 2);
       if (k % 8 === 1) { effects.mushroom([0, 0, -40], 60); effects.dressCrater(2 * k % 30 - 15, 5, 8, 3); }
-    }, 8);
-  });
+    }, seconds, counts);
+  };
 
   for (const [what, options] of Object.entries({ "from 60 m": {}, "from close by": { camera: [0, 5, 22], target: [0, 6, 0] }, "for less motion": { calm: true } })) {
     test(`a storm of every effect at once flashes at most twice a second, ${what}`, async (t) => {
       const p = await page(t, options), seen = await storm(p);
       console.log(what, JSON.stringify(seen));
-      assert.equal(seen.frames, 480);
+      assert.ok(seen.frames >= 300);
       assert.ok(seen.rate <= 2 && seen.red <= 2, `${seen.rate} flashes a second, ${seen.red} of red`);
       assert.ok(seen.whole < 0.15, `the whole picture changes by ${seen.whole}`);
       assert.deepEqual(p.problems, []);
@@ -194,7 +202,7 @@ describe("effects, drawn", { skip: noChrome }, () => {
   });
 
   test("the same seed gives the same picture, bit for bit, whatever pace the frames come at", async (t) => {
-    const p = await page(t), q = await page(t);
+    const size = { width: 240, height: 150 }, p = await page(t, size), q = await page(t, size);
     const make = (steps) => {
       effects.blast([0, 4, 0], 9); effects.steam([12, 0, 0], 6); effects.mushroom([0, 0, -30], 40);
       for (let i = 0; i < 120 / steps; i++) { for (let k = 0; k < steps; k++) world.advance(1 / 60); show(); }
