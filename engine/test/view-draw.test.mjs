@@ -17,7 +17,7 @@ describe("the cameras, on their page", { skip: noChrome }, () => {
     const seen = await p.run(async () => {
       const THREE = await import("three"), { renderer, scene, camera, controls } = stage, out = [];
       for (let i = 0; i < 6; i++) island.addCrater(150 * Math.cos(i), 150 * Math.sin(i), 20 + 3 * i, 5 + i);
-      for (let i = 0; i < 60; i++) tick();
+      pass(60);
       const target = new THREE.WebGLRenderTarget(9, 9, { depthTexture: new THREE.DepthTexture(9, 9, THREE.FloatType) });
       const eye = new THREE.PerspectiveCamera(2, 1, 0.05, 400), flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), sheet = new THREE.Scene();
       const read = new THREE.WebGLRenderTarget(9, 9, { type: THREE.FloatType });
@@ -32,7 +32,7 @@ describe("the cameras, on their page", { skip: noChrome }, () => {
       for (let i = 0; i < 40; i++) places.push([150 * Math.cos(i * 0.9) + (i % 7) * 4, 150 * Math.sin(i * 0.9) - (i % 5) * 5], [(i * 97) % 900 - 450, (i * 61) % 900 - 450]);
       for (let i = 0; i < 10; i++) places.push([1200 + 40 * i, 900 - 70 * i]);
       for (const which of ["orbit", "walk"]) for (const [x, z] of places) {
-        if (which === "walk") { cameras.mode("walk", [x, 0, z]); for (let i = 0; i < 90 && (cameras.name !== "walk" || i < 75 || Math.hypot(camera.position.x - x, camera.position.z - z) > 1); i++) tick(); }
+        if (which === "walk") { cameras.mode("walk", [x, 0, z]); pass(75); for (let i = 0; i < 15 && (cameras.name !== "walk" || Math.hypot(camera.position.x - x, camera.position.z - z) > 1); i++) tick(); }
         else { camera.position.set(x, -20, z); controls.target.set(x + 5, 0, z); tick(); }
         const { position: at } = camera;
         out.push({ which, x: at.x, z: at.z, drawn: down(), meant: at.y - Math.max(solid.height(at.x, at.z), sea.surface(at.x, at.z)), sea: island.height(at.x, at.z) < 0 });
@@ -52,7 +52,7 @@ describe("the cameras, on their page", { skip: noChrome }, () => {
   test("a cut melts: the first picture after it is the one before, and each next one is nearer the new view", async (t) => {
     const p = await page(t, "?camera=orbit", { width: 320, height: 200 });
     const seen = await p.run(() => {
-      for (let i = 0; i < 90; i++) tick();
+      pass(90);
       const was = photo();
       tick();
       const usual = differ(was, photo()), before = photo();
@@ -75,9 +75,9 @@ describe("the cameras, on their page", { skip: noChrome }, () => {
       const p = await page(t, query, { width: 320, height: 200, calm });
       const seen = await p.run(async () => {
         const { filmFlashes } = await import("/engine/test/flashes.mjs");
-        for (let i = 0; i < 90; i++) tick(1 / 30);
+        pass(45, 1 / 15);
         // an area that matters is a hundredth of the picture
-        return filmFlashes(stage.gl, tick, { seconds: 14, fps: 30, block: 8, notice: 640, most: 2 });
+        return filmFlashes(stage.gl, tick, { seconds: 14, fps: 20, block: 8, notice: 640, most: 2 });
       });
       t.diagnostic(`${query}${calm ? " calm" : ""}: ${JSON.stringify(seen)}`);
       assert.ok(seen.rate <= most && seen.red <= most, `${query}: ${JSON.stringify(seen)}`);
@@ -87,7 +87,7 @@ describe("the cameras, on their page", { skip: noChrome }, () => {
 
   test("keys 1 to 7 choose a camera, the settings panel turns the director off and on, and there is nothing else on the page", async (t) => {
     for (const size of [{ width: 1280, height: 800 }, { width: 375, height: 667 }]) {
-      const p = await page(t, "", size), name = () => p.run(() => { for (let i = 0; i < 80; i++) tick(); return cameras.name; });
+      const p = await page(t, "", size), name = () => p.run(() => { pass(80); return cameras.name; });
       assert.equal(await name(), "director");
       for (const [i, which] of ["director", "orbit", "follow", "chase", "drone", "walk", "side"].entries()) {
         await p.press(String(i + 1), `Digit${i + 1}`);
@@ -95,18 +95,18 @@ describe("the cameras, on their page", { skip: noChrome }, () => {
       }
       // on foot, by keys alone
       await p.press("6", "Digit6"); await name();
-      const at = () => p.run(() => { for (let i = 0; i < 60; i++) tick(); return stage.camera.position.toArray(); });
+      const at = () => p.run(() => { pass(60); return stage.camera.position.toArray(); });
       const from = await at();
       await p.down("w", "KeyW"); const to = await at(); await p.up("w", "KeyW");
       assert.ok(Math.hypot(to[0] - from[0], to[2] - from[2]) > 1.5, "W walks");
-      const look = () => p.run(() => { for (let i = 0; i < 30; i++) tick(); return stage.controls.target.toArray().map((v, k) => v - stage.camera.position.toArray()[k]); });
+      const look = () => p.run(() => { pass(30); return stage.controls.target.toArray().map((v, k) => v - stage.camera.position.toArray()[k]); });
       const ahead = await look();
       await p.drag([size.width / 2, 200], [size.width / 2 - 100, 200]);
       const turned = await look();
       assert.ok(ahead[0] * turned[2] - ahead[2] * turned[0] > 3, "a drag to the left looks right");
       assert.deepEqual(await p.run(() => [...document.body.querySelectorAll("*")].filter((e) => e.checkVisibility() && !e.closest(".ts-settings") && !["CANVAS", "SCRIPT", "STYLE"].includes(e.tagName)).length), 0);
       const boxes = await p.run(() => { document.querySelector(".ts-settings-open").click(); return [...document.querySelectorAll(".ts-settings input")].map((b) => [b.parentElement.textContent, b.checked]); });
-      assert.deepEqual(boxes, [["a director films", false], ["clouds", true]]);
+      assert.deepEqual(boxes, [["a director films", false], ["binoculars", false], ["clouds", true], ["soft shadows", false], ["sharper pixels", false]]);
       for (const which of ["director", "orbit"]) {
         await p.run(() => document.querySelector(".ts-settings input").click());
         assert.equal(await name(), which);

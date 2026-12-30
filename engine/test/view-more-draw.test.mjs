@@ -16,7 +16,7 @@ describe("binoculars, surfaces, shadows and a headset", { skip: noChrome }, () =
 
   test("binoculars bring what is in the middle four times nearer by a melting cut, and say what it is", async (t) => {
     const p = await page(t, "?camera=orbit", { width: 375, height: 667 });
-    const state = () => p.run(() => { for (let i = 0; i < 90; i++) tick(); const s = cameras.sight(world.t); return { fov: stage.camera.fov, power: cameras.power, says: document.querySelector(".ts-binoculars p").textContent, up: document.querySelector(".ts-binoculars").classList.contains("up"), sight: s, box: document.querySelector(".ts-binoculars p").getBoundingClientRect().toJSON() }; });
+    const state = () => p.run(() => { pass(90); const s = cameras.sight(world.t); return { fov: stage.camera.fov, power: cameras.power, says: document.querySelector(".ts-binoculars p").textContent, up: document.querySelector(".ts-binoculars").classList.contains("up"), sight: s, box: document.querySelector(".ts-binoculars p").getBoundingClientRect().toJSON() }; });
     const was = await state();
     assert.equal(was.up, false);
     await p.press("b", "KeyB");
@@ -32,9 +32,13 @@ describe("binoculars, surfaces, shadows and a headset", { skip: noChrome }, () =
     }
     await p.press("2", "Digit2");
     assert.equal((await state()).power, 4);
+    const fly = async () => { const at = () => p.run(() => { pass(30); return stage.camera.position.toArray(); }), a = await at(); await p.down("d", "KeyD"); const b = await at(); await p.up("d", "KeyD"); return Math.hypot(...a.map((v, i) => v - b[i])); };
+    const slow = await fly();
     await p.press("Escape", "Escape");
     const back = await state();
     assert.ok(!back.up && back.fov === was.fov);
+    const quick = await fly();
+    assert.ok(slow > 0.01 && slow < quick / 12, `${slow} m, and ${quick} m without: what goes by would flash`);
     assert.deepEqual(p.problems, []);
   });
 
@@ -86,7 +90,7 @@ describe("binoculars, surfaces, shadows and a headset", { skip: noChrome }, () =
   test("soft shadows and sharper pixels are there on request, and leave no trace after", async (t) => {
     const p = await page(t, "?camera=orbit");
     const seen = await p.run(() => {
-      for (let i = 0; i < 100; i++) tick();
+      pass(100);
       world.advance = () => {};                            // so that only the shadows change
       const { stage: s } = window, light = (a) => a.reduce((x, y) => x + y, 0) / a.length, size = () => [s.gl.drawingBufferWidth, s.gl.drawingBufferHeight];
       const shot = () => { tick(); tick(); return photo(); };
@@ -120,9 +124,9 @@ describe("binoculars, surfaces, shadows and a headset", { skip: noChrome }, () =
     const p = await page(t, "?camera=orbit", { has: true });
     await p.run(standInHeadset, { floor });
     const seen = await p.run(async () => {
-      const wait = () => new Promise((f) => setTimeout(f, 20)), show = (n) => { for (let i = 0; i < n; i++) headset.show(); };
+      const wait = () => new Promise((f) => setTimeout(f, 20)), show = (n, seconds = 1 / 72) => pass(n, seconds, (dt) => headset.show(dt));
       const state = () => ({ at: stage.camera.position.toArray(), fov: stage.camera.fov, clouds: world.isDrawn("clouds"), on: world.isOn("clouds"), shadows: stage.sunLight.castShadow, size: [stage.gl.drawingBufferWidth, stage.gl.drawingBufferHeight], name: cameras.name });
-      for (let i = 0; i < 100; i++) tick();
+      pass(100);
       stage.setEffect("softShadows", true); tick();
       const before = state(), box = [...document.querySelectorAll(".ts-settings label")].find((l) => l.textContent === "in a headset").querySelector("input");
       const supported = await vr.supported(), askedBefore = headset.asked;
@@ -138,7 +142,7 @@ describe("binoculars, surfaces, shadows and a headset", { skip: noChrome }, () =
       const hand = (x, y, z, pinch) => ({ wrist: [x, y, z], "index-finger-tip": [x, y + 0.1, z - 0.1], "thumb-tip": [x + (pinch ? 0.01 : 0.08), y + 0.1, z - 0.1] });
       const h = headset.head.y - 0.4, from = stage.camera.position.clone(), way = stage.camera.getWorldDirection(from.clone());
       headset.hands = { left: hand(-0.2, h, -0.3, true) }; show(3);
-      headset.hands = { left: hand(-0.2, h, -0.55, true) }; for (let i = 0; i < 30; i++) headset.show(1 / 15);
+      headset.hands = { left: hand(-0.2, h, -0.55, true) }; show(30, 1 / 15);
       const went = stage.camera.position.clone().sub(from), flat = way.clone().setY(0).normalize();
       const ahead = went.dot(flat), side = Math.abs(went.x * flat.z - went.z * flat.x), rose = Math.abs(went.y);
       // the right hand pinches and sinks, for long
@@ -146,7 +150,7 @@ describe("binoculars, surfaces, shadows and a headset", { skip: noChrome }, () =
       headset.hands = { right: hand(0.2, h - 0.3, -0.3, true) };
       headset.head.y += 0.5;                               // so tall that their height decides, not what every camera keeps
       let low = Infinity, beneath = 0;
-      for (let i = 0; i < 480; i++) { headset.show(1 / 15); const c = stage.camera.position, over = c.y - Math.max(solid.height(c.x, c.z), sea.surface(c.x, c.z)); low = Math.min(low, over); if (over < 0) beneath++; }
+      pass(480, 1 / 15, (dt) => { headset.show(dt); const c = stage.camera.position, over = c.y - Math.max(solid.height(c.x, c.z), sea.surface(c.x, c.z)); low = Math.min(low, over); if (over < 0) beneath++; });
       headset.head.y -= 0.5; show(2);
       headset.lost = true; show(10); headset.lost = false;
       headset.hands = {}; show(80);
@@ -156,7 +160,7 @@ describe("binoculars, surfaces, shadows and a headset", { skip: noChrome }, () =
       const tip = { ...hand(-0.05, h, -0.3, false), "index-finger-tip": [0, h, -0.4] }, other = { ...hand(0.05, h, -0.3, false), "index-finger-tip": [0.02, h, -0.4] };
       headset.hands = { left: tip, right: other }; show(30); const still = vr.on; show(10); await wait();
       const out = { on: vr.on, box: box.checked, session: headset.session };
-      for (let i = 0; i < 100; i++) tick();
+      pass(100);
       return { supported, askedBefore, before, inside, pictures, nod, ahead, side, rose, low, beneath, drift, still, out, after: state() };
     });
     t.diagnostic(JSON.stringify({ ...seen, before: undefined, after: undefined }));
@@ -180,7 +184,7 @@ describe("binoculars, surfaces, shadows and a headset", { skip: noChrome }, () =
     await p.run(standInHeadset, { refuse: true });
     const seen = await p.run(async () => {
       const no = await vr.enter().then(() => "yes", (e) => e.message);
-      for (let i = 0; i < 90; i++) tick();
+      pass(90);
       return { no, on: vr.on, xr: stage.renderer.xr.enabled, clouds: world.isDrawn("clouds"), name: cameras.name };
     });
     assert.deepEqual(seen, { no: "they said no", on: false, xr: false, clouds: true, name: "chase" });
