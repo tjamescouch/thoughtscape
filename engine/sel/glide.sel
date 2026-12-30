@@ -1,0 +1,44 @@
+-- A glider: how fast it sinks, how it turns, and what it wins from the air.
+-- Compiled by engine/tools/compile_sel.py into engine/gen/glide.mjs and engine/gen/glide.glsl.mjs.
+-- compile: range airspeed 19 50
+-- compile: range bank -0.78 0.78
+-- compile: range from 19 50
+-- compile: range to 19 50
+-- compile: range rate 0.3 4
+-- compile: range dt 0.01 1
+-- compile: range y 0 900
+-- compile: range climb -14 14
+
+g = 9.81
+-- its own limits, m/s and radians
+airspeed_min = 19
+airspeed_max = 50
+bank_max = 0.7853981633974483
+-- how fast it does as it is told: m/s and radians, a second
+airspeed_rate = 3
+bank_rate = 0.8
+
+-- The drag of a wing in m/s of sinking: air rubbing on it, which grows as the cube of airspeed, and the price of lift,
+-- which falls with airspeed and grows as the square of the lift a turn needs. Level it goes 34 m for each metre it
+-- sinks at 26 m/s, and sinks slowest, at 0.67 m/s, at 19.8 m/s.
+glide_best = 34
+glide_at = 26
+sink(airspeed, bank) = glide_at / (2 * glide_best) * ((airspeed / glide_at)^3 + glide_at / (airspeed * cos(bank)^2))
+-- radians a second, to the right for a bank to the right, in a turn that neither slips nor skids
+turn(airspeed, bank) = g * sin(bank) / (cos(bank) * airspeed)
+
+-- Height it could have if it gave up all its airspeed, in metres.
+energy(y, airspeed) = y + airspeed^2 / (2 * g)
+-- What of its airspeed goes along the level, when it climbs through the air at climb m/s, or sinks.
+along(airspeed, climb) = sqrt(max(airspeed^2 - climb^2, 0.0))
+
+-- Where something is after dt that goes from one value to another at a steady rate and then stays, and its mean until then.
+ramp(from, to, rate, dt) = from + min(max(to - from, 0.0 - rate * dt), rate * dt)
+ramp_mean(from, to, rate, dt) = to - (to - from) * max(1 - rate * dt / (2 * max(abs(to - from), 0.000000001)), min(abs(to - from) / (2 * rate * dt), 0.5))
+
+-- "the bank and airspeed that, held for the next few seconds, end with the most energy height while staying clear of
+-- the ground". rise and the ground are the world's, so check-flight.mjs, which has some, compares the flight with sel, and glide.test.mjs the choice with every other:
+--   best = @[u: [2]] -energy(y[n], a[n]) st bank_max >= u[0] >= -bank_max, airspeed_max >= u[1] >= airspeed_min,
+--     y[k] - ground(x[k], z[k]) >= clear
+ahead = 4
+clear = 15
