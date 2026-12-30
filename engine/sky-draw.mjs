@@ -20,8 +20,15 @@ function moreOf({ fog }) {
 }
 
 const SUN = 4.1, MOON = 0.95, SKY = 1.35;                     // how strong each light is at its strongest
+const NIGHT = 0.32, AFTERGLOW = 0.75;                         // the share of the sky's light that is left at night, and what twilight adds
 const clamp = (v) => Math.min(1, Math.max(0, v)), mix = (a, b, k) => a + (b - a) * k;
 const smooth = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k); };
+/** What the stage's film curve, three.js's ACESFilmicToneMapping, makes of a colour. three.js puts fog in after the curve, so the sky's own fog has been through it already. */
+function filmed(c, exposure) {
+  const k = exposure / 0.6, { r, g, b } = c, curve = (v) => (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.4329510) + 0.238081);
+  const x = curve(k * (0.59719 * r + 0.35458 * g + 0.04823 * b)), y = curve(k * (0.07600 * r + 0.90834 * g + 0.01566 * b)), z = curve(k * (0.02840 * r + 0.13383 * g + 0.83777 * b));
+  return c.setRGB(clamp(1.60475 * x - 0.53108 * y - 0.07367 * z), clamp(-0.10208 * x + 1.10813 * y - 0.00605 * z), clamp(-0.00327 * x - 0.07276 * y + 1.07602 * z));
+}
 const display = (c, out = new THREE.Color()) => out.setRGB(...c, THREE.SRGBColorSpace);
 
 const NOISE = `
@@ -144,7 +151,7 @@ export function makeSky(stage, { biome, hour, dayLength } = {}) {
   const mist = new THREE.Vector3(...biome.fog), ridge = new THREE.Vector3(...biome.sea.map((c, i) => mix(c, raw[i] * 0.4, 0.45)));
   const peak = new THREE.Vector3(...raw.map((c, i) => clamp(mix(c, more.glow[i], 0.48) + 0.16)));
   const skyColour = display(raw.map((c) => 0.45 + 0.75 * c)), cool = new THREE.Color(0.55, 0.66, 1), sunrise = new THREE.Color(1, 0.55, 0.32), noon = new THREE.Color(1, 0.96, 0.90);
-  const fog = new THREE.FogExp2(0, more.haze * 1.35), back = new THREE.Color(), moonLight = new THREE.DirectionalLight(new THREE.Color(0.58, 0.70, 1), 0);
+  const fog = new THREE.FogExp2(0, more.haze * 1.35), back = new THREE.Color(), glowing = new THREE.Color(), moonLight = new THREE.DirectionalLight(new THREE.Color(0.58, 0.70, 1), 0);
   const earth = display(biome.sand.map((c) => c * 0.8));
 
   let made = null, drawn = true, now = 0, found = null;
@@ -211,7 +218,7 @@ export function makeSky(stage, { biome, hour, dayLength } = {}) {
   function light(t, camera) {
     sun(t, s);
     const sine = on.day ? sine_of(s[1]) : 1, bright = on.day ? daylight(sine) : 1, warm = on.day ? dusk(sine) : 0, night = 1 - bright;
-    const tint = [(0.40 + 0.60 * bright) * (1 + 0.10 * warm), (0.44 + 0.56 * bright) * (1 - 0.10 * warm), (0.66 + 0.34 * bright) * (1 - 0.24 * warm)];
+    const tint = [(0.40 + 0.60 * bright) * (1 + 0.10 * warm), (0.44 + 0.56 * bright) * (1 - 0.10 * warm), (0.57 + 0.43 * bright) * (1 - 0.24 * warm)];
     u.sun.value.set(...s);
     u.moon.value.set(-s[0], Math.max(0.38, -s[1]), 0.3).normalize();
     u.light.value.copy(night > 0.5 ? u.moon.value : u.sun.value);
@@ -229,11 +236,16 @@ export function makeSky(stage, { biome, hour, dayLength } = {}) {
     moonLight.position.copy(u.moon.value).multiplyScalar(800);
     skyLight.color.copy(skyColour).lerp(cool, 0.55 * night);
     skyLight.groundColor.copy(earth);
-    skyLight.intensity = SKY * (0.22 + 0.78 * bright);
+    // the moon stands lowest just after sunset and lights level ground least then. The sky makes up for it, and glows a
+    // while after the sun is gone, or twilight would be darker than midnight
+    skyLight.intensity = SKY * (NIGHT + (1 - NIGHT) * bright) + night * 2.3 * MOON * (0.95 - u.moon.value.y)
+      + AFTERGLOW * smooth(-0.5, 0.25, sine) * (1 - smooth(0.2, 0.7, sine));
 
     back.copy(u.horizon.value).multiply(u.tint.value);
     back.r += 0.004 * night; back.g += 0.007 * night; back.b += 0.018 * night;
-    fog.color.copy(back);
+    // the far sea and land go over into the sky just above them, which is a little brighter than the horizon's own colour
+    fog.color.copy(u.horizon.value).multiplyScalar(1.22).add(glowing.setRGB(0.17 * warm, 0.065 * warm, 0.02 * warm)).multiply(u.tint.value);
+    if (stage.renderer.toneMapping === THREE.ACESFilmicToneMapping) filmed(fog.color, stage.renderer.toneMappingExposure);
     scene.background = back;
     scene.fog = on.haze ? fog : null;
     made.haze.visible = made.near.visible = on.haze;

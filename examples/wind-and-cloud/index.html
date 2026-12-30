@@ -69,6 +69,7 @@ function shaded(material) {
 const land = new THREE.PlaneGeometry(3400, 3400, 340, 340).rotateX(-Math.PI / 2), at = land.attributes.position, tints = [], c = new THREE.Color();
 const [sand, turf, rock] = [colours.sand, colours.grass, colours.rock].map(colour);
 turf.multiplyScalar(0.34);
+if (colours.leaf[0] > 1.5 * colours.leaf[1]) turf.copy(sand);   // nothing grows there, so the hills are bare
 for (let i = 0; i < at.count; i++) {
   const x = at.getX(i), z = at.getZ(i), y = hills.height(x, z), steep = Math.hypot(hills.gradX(x, z), hills.gradZ(x, z));
   at.setY(i, y < 0 ? 4 * y : y);                               // the bed drops away fast, so that from high up the shore is one line
