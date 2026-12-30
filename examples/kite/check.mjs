@@ -3,10 +3,11 @@ import { writeFileSync, mkdtempSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { kite } from "./kite.mjs";
 import { wmag, ground } from "../../engine/field.mjs";
 
-const SEL_SRC = "/Users/jamescouch/dev/selection-calculus/sel";
+const ASK = fileURLToPath(new URL("../../engine/eval_sel.py", import.meta.url));   // it says where sel is looked for
 const py = process.argv[2] || "python3";
 const dir = mkdtempSync(join(tmpdir(), "kite3d-"));
 const field = readFileSync(new URL("../../engine/sel/field.sel", import.meta.url), "utf8");
@@ -27,14 +28,11 @@ pick = @[p: [3]] -(${want}) * wmag(p[0], p[1], p[2], ${t})
   st (p[0] - ${h[0]})^2 + (p[1] - ${h[1].toFixed(6)})^2 + (p[2] - ${h[2]})^2 <= ${len}^2, p[1] - ground(p[0], p[2]) >= 12
 pick via lbfgs seeds 0..9
 `);
-  const out = execFileSync(py, ["-m", "sel", "run", f, "pick"], {
-    cwd: SEL_SRC, encoding: "utf8", maxBuffer: 1 << 24,
-    env: { ...process.env, PYTHONPATH: "src", PYTHONDONTWRITEBYTECODE: "1" },
-  });
+  const { values, says: out } = JSON.parse(execFileSync(py, [ASK, "--solve", "pick", f], {
+    encoding: "utf8", maxBuffer: 1 << 24, env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" },
+  }));
   const note = (out.match(/converged in [^\n]+|DISAGREE|did not converge[^\n]*/) || ["?"])[0];
-  const m = out.match(/p = \[([-\d.e+]+), ([-\d.e+]+), ([-\d.e+]+)\]/);
-  if (!m) { console.log(`no answer from sel:\n${out}`); bad++; continue; }
-  const s = [+m[1], +m[2], +m[3]], j = kite(h, len, t, want);
+  const s = values.p, j = kite(h, len, t, want);
   const inside = Math.hypot(s[0] - h[0], s[1] - h[1], s[2] - h[2]) <= len + 1e-6 && s[1] - ground(s[0], s[2]) >= 12 - 1e-6;
   const ws = wmag(s[0], s[1], s[2], t), wj = wmag(j[0], j[1], j[2], t);
   // the browser must find wind at least as good as sel did. better is fine and does happen:
