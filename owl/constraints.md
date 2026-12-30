@@ -13,6 +13,7 @@ mathematical-source, architecture, dependency, and verification rules for though
 - hair trigger keeps working after each part is moved out of it into the engine
 - pitch dark and hair trigger are games made with the engine, not part of it. `examples/` holds small worlds, one for each thing the engine can do, and they are not projects of their own
 - what is drawn is what happened: drawing samples the field and never solves or changes it
+  - clarified in review: a water step on the graphics card is a visual-only simulation part, separate from drawing. drawing only samples its result, and it never feeds an outcome; see [world-contract](components/world-contract.md#invariants) [not-implemented: no such part yet]
 - ensure games and examples read from `engine/` while `engine/` never imports or depends on any game or example
 
 ## deterministic runtime and zero build step
