@@ -12,6 +12,7 @@ const NEAR = 2, WIDENS = 0.0303, RINGS = 200;                // the open sea's s
 const LIMIT = 0.034, LESS = 0.00025;                         // metres that waves of the wave equation may lift the swell by, and how much less for each metre from the camera, where the sheet itself is coarser
 const COVER = 32, COVER_ROWS = 4;                            // the map of cloud shade, and its rows read in a step
 const FADES = 5;                                             // seconds in which foam goes
+const TURN = 8;                                              // seconds for which a copy of the ripples and foam is carried before it starts afresh, on water the size of hair trigger's
 const LIFE = 6.5, TRAIL = 2.4, POINTS = 14;                  // a ribbon's life and the length of its trail in seconds, and the points it bends at
 
 const texts = (...names) => names.map((name) => glsl[name]).join("\n");
@@ -86,19 +87,34 @@ vec2 tsSlopes(vec2 xz) {
 const VERTEX = `
 varying vec3 tsAt;
 varying vec2 tsSlope, tsFlow;
+varying vec4 tsGone;                                          // how far the water has carried the two copies of the ripples and foam, in metres
 varying float tsWet;
+uniform highp sampler2D tsWasGone, tsNowGone;
+uniform float tsMoves, tsPlain;
 ${READ}
+#ifdef FLOWS
+vec4 tsGoneCell(ivec2 p) { return mix(texelFetch(tsWasGone, p, 0), texelFetch(tsNowGone, p, 0), tsBlend); }
+vec4 tsCarried(vec2 xz) {
+  vec2 f; ivec2 i = tsFind(xz, tsSize, tsPlain, f);
+  return waterBlend(tsGoneCell(i), tsGoneCell(i + ivec2(1, 0)), tsGoneCell(i + ivec2(0, 1)), tsGoneCell(i + ivec2(1, 1)), f);
+}
+#else
+vec4 tsCarried(vec2 xz) { return tsFlow.xyxy * ${TURN}.0 * fract(tsTime / ${TURN}.0 + vec2(0.0, 0.5)).xxyy; }   // the open sea's current changes too slowly to need a memory
+#endif
 void main() {
   vec2 xz = position.xz + tsHere;
   tsAt = vec3(xz.x, tsWater(xz, tsWet, tsFlow), xz.y);
   tsSlope = tsSlopes(xz);
+  tsGone = tsMoves * tsCarried(xz);
   gl_Position = projectionMatrix * viewMatrix * vec4(tsAt, 1.0);
 }`;
 
 const FRAGMENT = `
 varying vec3 tsAt;
 varying vec2 tsSlope, tsFlow;
+varying vec4 tsGone;
 varying float tsWet;
+uniform float tsMoves;
 uniform sampler2D tsFoam, tsCover;
 uniform vec3 tsSun, tsShallow, tsDeep, tsSand, tsSky, tsHaze;
 uniform float tsFoams, tsCaustics, tsGlints, tsCoverSize;
@@ -124,11 +140,13 @@ void main() {
   vec2 slope = tsSlope / (1.0 + away * 0.0004);
 
   // Ripples carried by the flow at its own speed: two copies that take turns, so that neither is ever stretched far.
-  float turn = 8.0 * sqrt(tsFine), one = fract(tsTime / turn), two = fract(tsTime / turn + 0.5), mine = 1.0 - abs(2.0 * one - 1.0);
+  // Each goes by the way the water has come since the copy began, not by today's flow times its age: that would throw
+  // the whole pattern about, and make the foam flash, whenever a wave changed the flow.
+  float time = tsTime * tsMoves, one = fract(time / (${TURN}.0 * sqrt(tsFine))), mine = 1.0 - abs(2.0 * one - 1.0);
   vec2 breeze = 0.35 * sqrt(tsFine) * vec2(0.8, 0.6);        // and drift a little by themselves, or still water would look like glass
-  vec2 p1 = (tsAt.xz - tsFlow * one * turn - breeze * tsTime) * k, p2 = (tsAt.xz - tsFlow * two * turn - breeze * tsTime) * k + vec2(37.0, 11.0);
+  vec2 p1 = (tsAt.xz - tsGone.xy - breeze * time) * k, p2 = (tsAt.xz - tsGone.zw - breeze * time) * k + vec2(37.0, 11.0);
   float speed = length(tsFlow), quick = speed * inversesqrt(tsFine);
-  vec2 q1 = p1 + vec2(0.6, -0.8) * tsTime * 0.5 * sqrt(k), q2 = p2 + vec2(0.6, -0.8) * tsTime * 0.5 * sqrt(k);
+  vec2 q1 = p1 + vec2(0.6, -0.8) * time * 0.5 * sqrt(k), q2 = p2 + vec2(0.6, -0.8) * time * 0.5 * sqrt(k);
   vec3 broad = mix(tsTurned(R1, p2 * 0.036) + 0.6 * tsTurned(R2, p2 * 0.082), tsTurned(R1, p1 * 0.036) + 0.6 * tsTurned(R2, p1 * 0.082), mine);
   vec3 small = mix(tsTurned(R1, p2 * 0.14) + 0.55 * tsTurned(R2, q2 * 0.34), tsTurned(R1, p1 * 0.14) + 0.55 * tsTurned(R2, q1 * 0.34), mine);
   float calm = smoothstep(0.0, 1.6, shoreDeep), rough = (0.5 + 0.8 * smoothstep(0.1, 1.35, quick)) * calm;
@@ -143,7 +161,7 @@ void main() {
   float sand = 0.74 + 0.16 * sin(seen.x * 1.35 + seen.y * 0.85 + tsNoise(seen * 0.22).x * 4.2) * (1.0 - smoothstep(0.8, 3.0, wide)) + 0.22 * tsNoise(seen * 0.55).x;
   vec3 under = tsSand * sand;
   if (tsCaustics > 0.5) {
-    float beat = sqrt(k) * tsTime;
+    float beat = sqrt(k) * time;
     float web = 1.0 - abs(tsNoise(seen * 0.28 + vec2(0.18, -0.13) * beat).x + tsNoise(R1 * seen * 0.31 + vec2(-0.15, 0.17) * beat).x - 1.0);
     under += vec3(1.0, 0.93, 0.76) * pow(clamp(web, 0.0, 1.0), 9.0) * smoothstep(0.1, 1.2, shoreDeep) * (1.0 - smoothstep(4.0, 16.0, colourDeep)) * (1.0 - smoothstep(1.5, 6.0, wide)) * 0.42 * day;
   }
@@ -160,11 +178,13 @@ void main() {
 
   float white = 0.0;
   if (tsFoams > 0.5) {
-    float lace = mix(tsNoise(R1 * p2 * 0.13).x * 0.55 + tsNoise(R2 * p2 * 0.37).x * 0.3 + tsNoise(R1 * p2 * 0.95).x * 0.15, tsNoise(R1 * p1 * 0.13).x * 0.55 + tsNoise(R2 * p1 * 0.37).x * 0.3 + tsNoise(R1 * p1 * 0.95).x * 0.15, mine);
+    // Three sizes of lace. One that the flow would carry past a place several times a second is evened out, as it blurs to an eye: else it flickers.
+    vec3 size = vec3(0.13, 0.37, 0.95), sharp = vec3(0.55, 0.3, 0.15) * (1.0 - smoothstep(2.0, 6.0, size * k * speed));
+    float lace = 0.5 + dot(sharp, mix(vec3(tsNoise(R1 * p2 * size.x).x, tsNoise(R2 * p2 * size.y).x, tsNoise(R1 * p2 * size.z).x), vec3(tsNoise(R1 * p1 * size.x).x, tsNoise(R2 * p1 * size.y).x, tsNoise(R1 * p1 * size.z).x), mine) - 0.5);
     lace = mix(lace, 0.5, smoothstep(2.0, 8.0, wide));
     float soft = max(fwidth(lace), 0.03);
     // the wash at the shore comes in lines
-    float wash = 0.5 + 0.5 * sin(shoreDeep * 1.9 + tsTime * 1.1 * sqrt(k) * 0.5 + 5.0 * lace), edge = smoothstep(3.4, 0.2, shoreDeep);
+    float wash = 0.5 + 0.5 * sin(shoreDeep * 1.9 + time * 1.1 * sqrt(k) * 0.5 + 5.0 * lace), edge = smoothstep(3.4, 0.2, shoreDeep);
     white = edge * smoothstep(0.62 - 0.3 * edge - soft, 0.80 - 0.3 * edge + soft, lace + 0.22 * wash - 0.1) * mix(0.12, 0.62, smoothstep(0.1, 0.9, quick));   // still pools have none
     #ifdef FLOWS
       vec2 kept = texture2D(tsFoam, tsAt.xz / tsSize + 0.5).rg;
@@ -285,16 +305,30 @@ export function makeWaterView(stage, water, { bed, picture, biome, sun, shade } 
   // ---- foam, which the plain flow makes where it is steep, fast for its depth or washing up, and carries off ----
   const foamBytes = new Uint8Array(Math.max(1, N * N) * 2), foamTexture = data(foamBytes, Math.max(1, N), THREE.RGFormat, THREE.UnsignedByteType, THREE.LinearFilter);
   let foam = new Float32Array(N * N), carried = new Float32Array(N * N), seen = flows ? water.since(Infinity).actions : 0;
+  // How far the water that is now in each square has come, in x and z, since each of the two copies of the pattern began.
+  const turnTime = TURN * Math.sqrt(fine), turns = [-1, -1];
+  let gone = new Float32Array(N * N * 4), goneNext = new Float32Array(N * N * 4), [wasGone, nowGone] = [0, 1].map(() => data(new Float32Array(Math.max(1, N * N) * 4), Math.max(1, N), THREE.RGBAFormat, THREE.FloatType, THREE.NearestFilter));
   const ramp = (a, b, v) => { const s = Math.min(1, Math.max(0, (v - a) / (b - a))); return s * s * (3 - 2 * s); };
-  function stepFoam(dt) {
+  function stepFoam(t, dt) {
     const { depth, flowX, flowZ, heights } = state, wide = water.size / N, keep = Math.exp(-dt / FADES), rise = 1 - Math.exp(-dt / 0.35);
     const level = (k, or) => (depth[k] > 0.001 ? depth[k] + heights[k] : or);
     for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) {
       const h = depth[k];
-      if (h <= 0.001) { carried[k] = foam[k] * Math.exp(-dt / 0.5); continue; }                       // it sinks into the sand
+      if (h <= 0.001) {
+        carried[k] = foam[k] * Math.exp(-dt / 0.5);                                                    // it sinks into the sand
+        let wet = 0, a = 0, b = 0, c = 0, d = 0;                                                       // and the pattern reaches on from the wet squares beside it, for the next wave to run up
+        for (const o of [i > 0 ? k - 1 : k, i < N - 1 ? k + 1 : k, j > 0 ? k - N : k, j < N - 1 ? k + N : k]) if (depth[o] > 0.001) { wet++; a += gone[o * 4]; b += gone[o * 4 + 1]; c += gone[o * 4 + 2]; d += gone[o * 4 + 3]; }
+        const m = k * 4;
+        if (wet) { goneNext[m] = a / wet; goneNext[m + 1] = b / wet; goneNext[m + 2] = c / wet; goneNext[m + 3] = d / wet; }
+        else for (let v = 0; v < 4; v++) goneNext[m + v] = gone[m + v];
+        continue;
+      }
       const u = flowX[k] / h, w = flowZ[k] / h, X = Math.min(N - 1.001, Math.max(0, i - u * dt / wide)), Z = Math.min(N - 1.001, Math.max(0, j - w * dt / wide));
       const i0 = Math.floor(X), j0 = Math.floor(Z), fx = X - i0, fz = Z - j0, q = j0 * N + i0;
       let f = ((foam[q] * (1 - fx) + foam[q + 1] * fx) * (1 - fz) + (foam[q + N] * (1 - fx) + foam[q + N + 1] * fx) * fz) * keep;
+      for (let v = 0, g = q * 4; v < 4; v++, g++) {
+        goneNext[k * 4 + v] = (gone[g] * (1 - fx) + gone[g + 4] * fx) * (1 - fz) + (gone[g + N * 4] * (1 - fx) + gone[g + N * 4 + 4] * fx) * fz + (v % 2 ? w : u) * dt;
+      }
       const e = h + heights[k], sx = (level(i < N - 1 ? k + 1 : k, e) - level(i > 0 ? k - 1 : k, e)) / (2 * wide), sz = (level(j < N - 1 ? k + N : k, e) - level(j > 0 ? k - N : k, e)) / (2 * wide);
       const steep = Math.sqrt(sx * sx + sz * sz), speed = Math.sqrt(u * u + w * w), froude = speed / Math.sqrt(9.81 * h);
       const makes = 0.8 * ramp(0.10, 0.32, steep) * ramp(0.05, 0.3, speed) + 0.6 * ramp(0.7, 1.5, froude) * ramp(0.004, 0.03, h) * ramp(0.15, 0.6, speed);
@@ -302,6 +336,15 @@ export function makeWaterView(stage, water, { bed, picture, biome, sun, shade } 
       carried[k] = f;
     }
     [foam, carried] = [carried, foam];
+    [gone, goneNext] = [goneNext, gone];
+    for (let copy = 0; copy < 2; copy++) {                    // a copy begins again when it is not seen
+      const now = Math.floor((t + dt) / turnTime + copy / 2);
+      if (now !== turns[copy]) for (let k = copy * 2; k < gone.length; k += 4) gone[k] = gone[k + 1] = 0;
+      turns[copy] = now;
+    }
+    [wasGone, nowGone] = [nowGone, wasGone];
+    nowGone.image.data.set(gone);
+    nowGone.needsUpdate = true;
     const { actions, done } = water.since(seen);
     seen = actions;
     for (const { x, z, radius } of done ?? []) for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) {
@@ -370,7 +413,7 @@ export function makeWaterView(stage, water, { bed, picture, biome, sun, shade } 
   const uniforms = {
     tsBefore: { value: before }, tsAfter: { value: after }, tsBed: { value: bedTexture ?? null }, tsBlend: { value: 1 },
     tsCells: { value: picture?.cells ?? N }, tsSize: { value: picture?.size ?? water.size ?? 1 }, tsBedCells: { value: bed?.cells ?? 1 }, tsBedSize: { value: bed?.size ?? 1 },
-    tsTime: { value: 0 }, tsLevel: { value: water.level ?? 0 }, tsWaves: { value: picture?.waves ? 1 : 0 }, tsFine: { value: fine }, tsWind: { value: new THREE.Vector2(water.w0 ?? 0, water.wz0 ?? 0) },
+    tsTime: { value: 0 }, tsMoves: { value: 1 }, tsPlain: { value: N }, tsWasGone: { value: wasGone }, tsNowGone: { value: nowGone }, tsLevel: { value: water.level ?? 0 }, tsWaves: { value: picture?.waves ? 1 : 0 }, tsFine: { value: fine }, tsWind: { value: new THREE.Vector2(water.w0 ?? 0, water.wz0 ?? 0) },
     tsHere: { value: new THREE.Vector2() }, tsFoam: { value: foamTexture }, tsCover: { value: cover }, tsCoverSize: { value: span },
     tsSun: { value: list(DAYLIGHT) }, tsShallow: { value: list(biome.shallow) }, tsDeep: { value: list(biome.sea) }, tsSand: { value: list(biome.sand) },
     tsSky: { value: list(biome.sky.map((v, i) => v * 0.6 + biome.fog[i] * 0.4)) }, tsHaze: { value: list(biome.fog) },
@@ -391,10 +434,11 @@ export function makeWaterView(stage, water, { bed, picture, biome, sun, shade } 
   const wrapped = new WeakMap();                             // a target of the picture's -> the texture three.js samples it by
   const wrap = (target) => { if (!wrapped.has(target)) wrapped.set(target, stage.texture(target)); return wrapped.get(target); };
   const free = () => {
-    for (const t of [before, after, foamTexture, cover, trailTexture, oldTrailTexture, bedTexture]) t?.dispose();
+    for (const t of [before, after, foamTexture, wasGone, nowGone, cover, trailTexture, oldTrailTexture, bedTexture]) t?.dispose();
     for (const m of [sheet, ribbons]) { m.geometry.dispose(); m.material.dispose(); }
   };
   const place = [0, 0, 0];
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
   let on = true;
 
   return {
@@ -403,7 +447,7 @@ export function makeWaterView(stage, water, { bed, picture, biome, sun, shade } 
       if (flows) {
         [before, after] = [after, before];
         copyInto(after);
-        stepFoam(dt);
+        stepFoam(t, dt);
       }
       if (bed) {
         bed.refresh?.();
@@ -419,6 +463,9 @@ export function makeWaterView(stage, water, { bed, picture, biome, sun, shade } 
       if (flows) uniforms.tsCells.value = finer ? picture.cells : N; else uniforms.tsWaves.value = finer ? 1 : 0;
       uniforms.tsBlend.value = blend;
       uniforms.tsTime.value = Math.max(0, t);
+      uniforms.tsWasGone.value = wasGone;
+      uniforms.tsNowGone.value = nowGone;
+      uniforms.tsMoves.value = calm.matches ? 0 : 1;         // or the ripples, the foam's pattern and the light on the bed hold still
       if (sun) { sun(t, place); uniforms.tsSun.value.fromArray(place); }
       if (!flows) uniforms.tsHere.value.set(Math.round(camera.position.x / NEAR) * NEAR, Math.round(camera.position.z / NEAR) * NEAR);
     },

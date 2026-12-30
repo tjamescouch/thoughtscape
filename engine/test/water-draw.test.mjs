@@ -57,6 +57,23 @@ describe("the water, on the card and drawn", { skip: noChrome }, () => {
         }
         return { worst, seen: seen / (n * n), tall: high - low };
       };
+      /** Water that lies level and runs as it is told, { u, w } in m/s, for what the picture makes of a flow that is known. */
+      window.stream = ({ size = 24, cells = 96, depth = 2, u = 0, w = 0 } = {}) => {
+        const n = cells * cells, fill = (v) => new Float64Array(n).fill(v), spots = [];
+        const water = { size, cells, level: 0, u, w, spots, ground: { height: () => -depth }, depth: () => depth, surface: () => 0, isWet: () => true, flow(x, z, out) { out[0] = water.u; out[1] = water.w; return out; },
+          since: (seen) => ({ actions: spots.length, done: spots.slice(seen) }), state: () => ({ size, cells, depth: fill(depth), flowX: fill(water.u * depth), flowZ: fill(water.w * depth), heights: fill(-depth) }) };
+        return water;
+      };
+      /** A photo from straight above of wide metres about the middle, as n x n brightnesses from 0 to 255, x to the right and z down. */
+      window.above = (view, t, { wide = 8, n = 200 } = {}) => {
+        const eye = new THREE.OrthographicCamera(-wide / 2, wide / 2, wide / 2, -wide / 2, 1, 200), target = new THREE.WebGLRenderTarget(n, n), px = new Uint8Array(n * n * 4), { renderer } = stage;
+        eye.position.set(0, 100, 0); eye.up.set(0, 0, -1); eye.lookAt(0, 0, 0);
+        view.draw({ t, blend: 1, camera: eye });
+        renderer.setRenderTarget(target); renderer.setClearColor(0, 1); renderer.clear(); renderer.render(stage.scene, eye);
+        renderer.readRenderTargetPixels(target, 0, 0, n, n, px); renderer.setRenderTarget(null); target.dispose();
+        return Float32Array.from({ length: n * n }, (_, k) => { const i = k % n, q = ((n - 1 - Math.floor(k / n)) * n + i) * 4; return (px[q] + px[q + 1] + px[q + 2]) / 3; });
+      };
+      window.change = (a, b) => a.reduce((sum, v, k) => sum + Math.abs(v - b[k]), 0) / a.length;
       window.bedOf = (ground, size, cells) => ({ size, cells, version: 0, heights: Float32Array.from({ length: cells * cells }, (_, k) => ground.height((k % cells + 0.5) * size / cells - size / 2, (Math.floor(k / cells) + 0.5) * size / cells - size / 2)) });
     });
     return p;
@@ -81,6 +98,102 @@ describe("the water, on the card and drawn", { skip: noChrome }, () => {
     t.diagnostic(`${(seen.depth * 1000).toFixed(4)} mm`);
     assert.ok(seen.moved > 0.2, "the water should be moving");
     assert.ok(seen.depth < 0.001, `${seen.depth} m`);
+    assert.deepEqual(p.problems, []);
+  });
+
+  test("each of the four edges is the same edge on the card", async (t) => {
+    const p = await page(t);
+    const seen = await p.run(() => ["-x", "+x", "-z", "+z"].map((edge) => {
+      const flow = makeFlow({ size: 64, cells: 256, ground: { version: 0, height: (x, z) => -1 + 0.2 * Math.exp(-(x * x + z * z) / 60) } });
+      flow.setEdgeLevel(edge, 0.3);
+      const picture = makeFlowPicture(gpu, flow, { cells: 256 });
+      for (let n = 0; n < 30; n++) { flow.step(n * dt, dt); picture.step(n * dt, dt); }
+      const now = flow.state().depth, card = picture.after.read(), came = flow.ledger().tideIn;
+      picture.dispose();
+      return { edge, came, worst: now.reduce((m, h, k) => Math.max(m, Math.abs(h - card[k * 4])), 0) };
+    }));
+    for (const { edge, came, worst } of seen) {
+      assert.ok(came > 1, `the tide should come in at ${edge}`);
+      assert.ok(worst < 0.001, `${edge}: ${worst} m`);
+    }
+    assert.deepEqual(p.problems, []);
+  });
+
+  test("ribbons and foam go with the flow, at its speed", async (t) => {
+    const p = await page(t);
+    const seen = await p.run(() => {
+      const water = stream({ u: 0.9, w: -0.5 }), view = makeWaterView(stage, water, { biome: biome("beach") }), of = stage.scene.getObjectByName("sheet").material.uniforms, out = {};
+      let n = 0;
+      const run = (steps) => { for (let i = 0; i < steps; i++, n++) view.step(n * dt, dt); };
+      const middle = () => {
+        const { data } = of.tsFoam.value.image, N = water.cells, wide = water.size / N;
+        let all = 0, x = 0, z = 0;
+        for (let k = 0; k < N * N; k++) { const f = data[k * 2 + 1]; all += f; x += f * (k % N) * wide; z += f * Math.floor(k / N) * wide; }
+        return [x / all, z / all];
+      };
+      water.spots.push({ x: -1, z: 1, radius: 1.5 });
+      run(1);
+      const from = middle();
+      run(60);
+      out.foam = middle().map((v, i) => v - from[i]);                              // in a second
+      const { data, width } = of.tsTrails.value.image, was = of.tsOldTrails.value.image.data;
+      out.heads = [];
+      for (let k = (width - 1) * 4; k < data.length; k += width * 4) out.heads.push([(data[k] - was[k]) / dt, (data[k + 1] - was[k + 1]) / dt]);
+      return out;
+    });
+    t.diagnostic(`foam ${seen.foam} m in a second`);
+    assert.ok(Math.hypot(seen.foam[0] - 0.9, seen.foam[1] + 0.5) < 0.05, `foam went ${seen.foam}`);
+    const going = seen.heads.filter(([x, z]) => x || z);                             // the rest have just begun anew
+    assert.ok(going.length > 0.9 * seen.heads.length, `${going.length} of ${seen.heads.length} ribbons go`);
+    for (const [x, z] of going) assert.ok(Math.hypot(x - 0.9, z + 0.5) < 0.01, `a ribbon goes ${x}, ${z}`);
+    assert.deepEqual(p.problems, []);
+  });
+
+  test("the foam's pattern is carried by the water, and does not jump when the flow turns", async (t) => {
+    const p = await page(t);
+    const seen = await p.run(() => {
+      const water = stream({ depth: 0.06, u: 0.6 }), view = makeWaterView(stage, water, { biome: biome("beach") }), n = 200, out = {};
+      for (const effect of ["ribbons", "caustics", "glints"]) view.setEffect(effect, false);
+      let step = 0;
+      const run = (steps) => { for (let i = 0; i < steps; i++, step++) view.step(step * dt, dt); return above(view, step * dt); };
+      const foam = (steps) => { const all = run(steps); view.setEffect("foam", false); const bare = above(view, step * dt); view.setEffect("foam", true); return all.map((v, k) => v - bare[k]); };   // without the sand, which lies still
+      const first = foam(200), later = foam(10);                                       // in which it goes 0.1 m, 2.5 of the photo's points
+      const off = (by) => { let sum = 0, all = 0; for (let j = 0; j < n; j++) for (let i = 10; i < n - 10; i++) { sum += Math.abs(later[j * n + i] - first[j * n + i - by]); all++; } return sum / all; };
+      out.shifts = Array.from({ length: 17 }, (_, i) => [i - 8, off(i - 8)]);
+      out.usual = 0; out.turned = 0;
+      for (let turn = 0, a = run(0); turn < 6; turn++) {                              // at six ages of the pattern
+        for (let i = 0; i < 25; i++) { const b = run(1); if (i) out.usual = Math.max(out.usual, change(a, b)); else if (turn) out.turned = Math.max(out.turned, change(a, b)); a = b; }
+        water.u = -water.u;
+      }
+      return out;
+    });
+    t.diagnostic(JSON.stringify(seen));
+    const [by] = seen.shifts.reduce((best, s) => (s[1] < best[1] ? s : best));
+    assert.ok(by >= 2 && by <= 4, `it looks most like itself ${by} points on, not 2 to 4`);
+    assert.ok(seen.usual > 0.1, "there should be foam that moves");
+    assert.ok(seen.turned < 1.5 * seen.usual, `${seen.turned} when the flow turns, ${seen.usual} between other steps`);
+    assert.deepEqual(p.problems, []);
+  });
+
+  test("for a person who asked for reduced motion the ripples, the foam's pattern and the light on the bed hold still", async (t) => {
+    const p = await page(t), moves = () => p.run(() => {
+      const water = stream({ depth: 0.12, u: 1 }), view = makeWaterView(stage, water, { biome: biome("beach") }), out = {};
+      view.setEffect("ribbons", false);
+      let step = 0;
+      const run = (steps) => { for (let i = 0; i < steps; i++, step++) view.step(step * dt, dt); return above(view, step * dt); };
+      const a = run(600);
+      out.moved = change(a, run(45));
+      view.setEffect("foam", false); out.foam = change(a, above(view, step * dt));
+      view.dispose();
+      return out;
+    });
+    const usual = await moves();
+    await p.call("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+    const calm = await moves();
+    t.diagnostic(JSON.stringify({ usual, calm }));
+    assert.ok(usual.moved > 1 && usual.foam > 1);
+    assert.equal(calm.moved, 0);
+    assert.ok(calm.foam > 1, "the foam is still drawn");
     assert.deepEqual(p.problems, []);
   });
 
@@ -162,6 +275,26 @@ describe("the water, on the card and drawn", { skip: noChrome }, () => {
     });
     t.diagnostic(JSON.stringify(seen));
     for (const [d, worst] of seen) assert.ok(worst < (d < 150 ? 0.05 : d * 0.0005), `${worst} m at ${d} m`);
+    assert.deepEqual(p.problems, []);
+  });
+
+  test("at the waterline of an island's steep, uneven shore the drawn sea is within 0.2 m", async (t) => {
+    const p = await page(t);
+    const seen = await p.run(async () => {
+      const { makeIsland, seaBed } = await import("/engine/terrain.mjs");
+      const ground = makeIsland({ seed: 31337 }), sea = makeSwellSea({ ground }), view = makeWaterView(stage, sea, { bed: seaBed(ground, { size: 3200, cells: 512 }), biome: biome("beach") }), out = [];
+      for (let a = 0; a < 48; a += 3) {
+        const c = Math.cos(a * Math.PI / 24), s = Math.sin(a * Math.PI / 24);
+        let r = 1580;
+        while (r > 5 && !(ground.height(r * c, r * s) > 0)) r--;
+        stage.camera.position.set(r * c, 3, r * s);
+        sea.step(3, 0);
+        out.push(drawn(view, sea, 30, [r * c, r * s], 3).worst);
+      }
+      return out;
+    });
+    t.diagnostic(`worst ${Math.max(...seen)} m`);
+    assert.ok(Math.max(...seen) > 0 && Math.max(...seen) < 0.2, `${seen}`);
     assert.deepEqual(p.problems, []);
   });
 
