@@ -14,9 +14,9 @@ a sea with swell, and shallow water that floods, drains and pushes against groun
 - raise and lower the sea at chosen edges, as a tide
 - add, remove or strike water at a place
 - answer whether a place is wet, how deep, and how fast it flows, from memory and without solving anything
-- carry a swimmer or a boat by the same current that is drawn [partial: a swimmer and a boat read `flow`, the one current there is; the ribbons that draw it are planned]
-- draw waves near the shore by the wave equation, as a cheaper choice than flowing water [not-implemented: moves from hair trigger]
-- draw the sea with depth colour, sea bed, caustics, glints, foam, and ribbons that follow the flow [not-implemented: moves from hair trigger]
+- carry a swimmer or a boat by the same current that is drawn: both, and the ribbons, read `flow`
+- draw waves near the shore by the wave equation, as a cheaper choice than flowing water
+- draw the sea with depth colour, sea bed, caustics, glints, foam, and ribbons that follow the flow
 
 ## interfaces
 
@@ -29,9 +29,14 @@ exposes:
 - `add` pours in `volume` cubic metres, or takes them out if it is below `0`, and gives what really came or went: less where the place reaches past the edge or there is not enough water. `strike` presses the middle down by `push` metres, at most to the bed, and the ring around it, to twice the radius, takes that water
 - `ledger()` gives `{ start, tideIn, tideOut, added, removed, now }`. `state()` gives a copy of `{ size, cells, depth, flowX, flowZ, heights }`, `x` fastest, the flows being depth times speed
 - between the centres of the squares the water's level runs straight, and a dry square counts as the level of the wet ones beside it, or as its own ground if that is lower. the shore is where that level meets the ground. where it is dry `surface` is the ground, and beyond the edge it is as at the edge. water less than `1 mm` deep is not wet and does not flow
-- `engine/water-gpu.mjs`: `makeFlowPicture(gpu, flow, { cells })`, at `256` or `512` cells a side, which starts from the plain `flow`, repeats its ground, edge levels, additions and strikes, and starts again from it after a pause or when the two surfaces differ by more than `5 cm`; and `makeWaves(gpu, options)` for the wave equation. each gives textures to draw and no `surface`, `depth`, `flow` or `isWet`, so nothing can depend on it [not-implemented: planned]
-- `engine/water-draw.mjs`: `makeWaterView(stage, water, { bed, picture, biome, sun, shade })` with `setEffect(name, on)` for `foam`, `ribbons`, `caustics` and `glints`. `picture` is optional finer detail from `engine/water-gpu.mjs` [not-implemented: planned]
-- `engine/check-water.mjs` and `examples/shore-water/`, a bare beach where a tide comes and goes over a mound [partial: `engine/check-water.mjs` is there; the page is planned]
+- `engine/water-flow.mjs` also gives what a picture needs to repeat it: `steps`, `edgeLevels()`, and `since(seen)`, the additions and strikes after the first `seen` of them, or null when more than `32` ago
+- `engine/water-gpu.mjs`: `makeFlowPicture(gpu, flow, { cells })`, at `256` or `512` cells a side, `256` unless given. it starts from the plain `flow` and repeats its ground, edge levels, additions, strikes and drag, but not its `wind`. it takes the plain flow again after a pause, and in any square where the two surfaces differ by more than `5 cm`
+- also in `engine/water-gpu.mjs`: `makeWaves(gpu, { sea, size, cells })`, waves by the wave equation over `size` metres about the origin. the swell of `sea` comes in at the edge, slows over the shallows and dies on the shore
+- each gives `before` and `after`, its last two steps as textures to draw, and no `surface`, `depth`, `flow` or `isWet`, so nothing can depend on it. turned off, it holds no memory on the card. turned on, waves go on from where they were, and a flow's picture from the plain flow
+- `engine/water-draw.mjs`: `makeWaterView(stage, water, { bed, picture, biome, sun, shade })` with `setEffect(name, on)` for `foam`, `ribbons`, `caustics` and `glints`, all on at first. `biome` is needed, and so is `bed` for a swell sea. `picture` is optional finer detail from `engine/water-gpu.mjs`. beyond a flow's edge the sea is drawn out to the horizon, and coloured as if it deepened
+- a ribbon's head goes where `flow` takes it, and its trail is where it has been. over water wider than `250 m` it goes faster than the water, by the width over `250 m` and at most `14` times, or it would seem to stand still
+- foam comes where the plain flow is steep, fast for its depth, or was added to or struck. the flow carries it, and it fades over `5 s`
+- `engine/check-water.mjs` and `examples/shore-water/`, a bare beach where a tide comes and goes over a mound. with reduced motion it has no waves, a slower tide, and only foam of the four effects
 
 depends on:
 - [world-contract](world-contract.md), and any ground. `makeFlow` may be handed `wind` to push the surface, which it reads `10 m` up at the middle of every `8 x 8` squares
@@ -39,7 +44,7 @@ depends on:
 ## invariants
 
 - swimmers, boats, the camera, `isWet` and every other outcome follow the plain flow, or the swell where there is no flow. the plain flow steps whenever anything depends on it, whatever is drawn [partial: the plain flow and the swell answer; the swimmers, boats and camera that ask are planned]
-- a flow or wave step on the graphics card is a visual-only simulation part and never feeds an outcome [not-implemented: planned]
+- a flow or wave step on the graphics card is a visual-only simulation part and never feeds an outcome
 - the flow uses only add, subtract, multiply, divide, square root and comparison. given the same starting ground array, inputs and number of steps, it gives the same bits in every browser [partial: `2,000` steps end on the same bits in Chrome's engine and Safari's, by `engine/test/water-flow.test.mjs`; not yet shown in Firefox]. a `wind` made with sine or exponential breaks this
 - a starting ground made with sine or exponential may differ between browsers in the last digit. a game that must match across browsers ships its starting ground as numbers
 - water is accounted for: volume now equals volume at the start, plus tide in, less tide out, plus added, less removed, within `1e-12` of the total in a closed pool, and as closely with a tide
@@ -47,6 +52,7 @@ depends on:
 - a lake at rest over any ground stays at rest: no speed above `1e-9 m/s` after `2,000` steps
 - depth is never negative. a square that would be overdrawn within a step gives each neighbour less instead
 - a breaking dam matches Ritter's exact answer within `0.5%` mean depth error at `400` cells, with no drag; it measures `0.25%`
-- the card's flow stays within `1 mm` of the plain flow after `30` steps from the same start [not-implemented: hair trigger measured `0.06 mm` on one machine]
+- the card's flow stays within `1 mm` of the plain flow after `30` steps from the same start, at `256` cells. it measures `0.34 mm` on a moving tide with an addition and a strike
 - on the author's machine the plain flow steps `96 x 96` cells of `0.25 m` in real time, using at most `6 ms` of each `16.7 ms` frame. it takes `2.1` to `2.6 ms` over water up to `3 m` deep and `4.5` to `5.4 ms` over `6 m`, in Chrome's engine and in Safari's, each at low priority on a busy machine. deeper water is faster, so it takes more short steps
-- the drawn surface is within `5 cm` of the surface that swimmers, boats and the camera meet, whichever kind is drawn [not-implemented: hair trigger's camera uses the swell even when flowing water is drawn]
+- a frame of `examples/shore-water/` at `1280 x 800`, stepping and drawing with the picture on, takes about `7 ms` at the median and `8 ms` at the 95th of 100 on the author's machine while it was busy
+- the drawn surface is within `5 cm` of the surface that swimmers, boats and the camera meet, whichever kind is drawn [partial: held for flowing water, with and without its picture, and for a swell sea, with and without waves, to `150 m` from the camera. further off the open sea's mesh is coarser: `0.12 m` at `300 m` and `0.66 m` at `2 km`, always less than `0.0005` of the distance, about half a pixel]
