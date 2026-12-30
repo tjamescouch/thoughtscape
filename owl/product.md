@@ -12,7 +12,7 @@ game engine where worlds described in plain-english owl specifications become se
 - [water](components/water.md) - swell, and shallow water that floods and drains over changing ground [not-implemented: planned]
 - [air-and-sky](components/air-and-sky.md) - one wind over the hills, and the clouds, grass and sky that show it [not-implemented: planned]
 - [flight-and-effects](components/flight-and-effects.md) - shells, pieces, drones and gliders in that wind, with blasts, smoke and trails [not-implemented: planned]
-- [view](components/view.md) - cameras, binoculars, vr, building surfaces and the frame governor [partial: the cameras, the sight and the governor are built; binoculars, vr and building surfaces are not]
+- [view](components/view.md) - cameras, binoculars, vr, building surfaces and the frame governor [partial: built; vr has not been tried in a real headset]
 - [spin-flight](components/spin-flight.md) - dimpled and smooth balls, and shells from smooth and rifled bores [not-implemented: planned]
 - [wind-tunnel](components/wind-tunnel.md) - live air around one golf ball in a stream [not-implemented: planned]
 - [island-world](components/island-world.md) - every effect on one island, to hold beside hair trigger [not-implemented: planned]

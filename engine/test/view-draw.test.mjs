@@ -104,7 +104,7 @@ describe("the cameras, on their page", { skip: noChrome }, () => {
       await p.drag([size.width / 2, 200], [size.width / 2 - 100, 200]);
       const turned = await look();
       assert.ok(ahead[0] * turned[2] - ahead[2] * turned[0] > 3, "a drag to the left looks right");
-      assert.deepEqual(await p.run(() => [...document.body.querySelectorAll("*")].filter((e) => e.checkVisibility() && !e.closest(".ts-settings") && !["CANVAS", "SCRIPT", "STYLE"].includes(e.tagName)).length), 0);
+      assert.deepEqual(await p.run(() => [...document.body.querySelectorAll("*")].filter((e) => e.checkVisibility({ visibilityProperty: true }) && !e.closest(".ts-settings") && !["CANVAS", "SCRIPT", "STYLE"].includes(e.tagName)).length), 0);
       const boxes = await p.run(() => { document.querySelector(".ts-settings-open").click(); return [...document.querySelectorAll(".ts-settings input")].map((b) => [b.parentElement.textContent, b.checked]); });
       assert.deepEqual(boxes, [["a director films", false], ["binoculars", false], ["clouds", true], ["soft shadows", false], ["sharper pixels", false]]);
       for (const which of ["director", "orbit"]) {
