@@ -1,5 +1,5 @@
 // Written by engine/tools/compile_sel.py. Do not edit: change sel/sample.sel and run it again.
-// sha256 of sel/sample.sel: d57df274a55a192ac0a67af96afbefdfda2e168eb23637ee9bd6c2e45e4ebcf2
+// sha256 of sel/sample.sel: c9b0741a2e3a7834054b69c98f092f3eae0b3d07b317c7a8eee584d698b91c53
 // sel 1.3.0, sel2metal 0.2.0
 
 export const wgsl = {
@@ -67,7 +67,7 @@ gust: `fn sample_gust(a_x: f32, a_z: f32, a_t: f32) -> f32 {
   let s4: f32 = 2.5 * s3;
   let s5: f32 = 7.5 + s4;
   let s6: f32 = a_z / 50.0;
-  let s7: f32 = tanh(s6);
+  let s7: f32 = select(tanh(clamp(s6, -20.0, 20.0)), s6 * (1.0 - s6 * s6 * (1.0 / 3.0 - s6 * s6 * (2.0 / 15.0 - s6 * s6 * (17.0 / 315.0 - s6 * s6 * 62.0 / 2835.0)))), abs(s6) < 0.25);
   let s8: f32 = max(0.0, s7);
   let s9: f32 = select(s8, s5, s0b);
   let s10: f32 = a_x - a_t;
@@ -88,6 +88,24 @@ speed: `fn sample_speed(a_u: f32, a_w: f32) -> f32 {
   let s3: f32 = s2 + 1e-09;
   let s4: f32 = sqrt(s3);
   return s4;
+}`,
+
+small: `fn sample_small(a_a: f32) -> f32 {
+  let s0: f32 = select(exp(a_a) - 1.0, a_a * (1.0 + a_a / 2.0 * (1.0 + a_a / 3.0 * (1.0 + a_a / 4.0 * (1.0 + a_a / 5.0 * (1.0 + a_a / 6.0 * (1.0 + a_a / 7.0)))))), abs(a_a) < 0.5);
+  let s1: f32 = a_a * a_a;
+  let s2: f32 = select(log(1.0 + s1), 2.0 * (s1 / (2.0 + s1)) * (1.0 + (s1 / (2.0 + s1)) * (s1 / (2.0 + s1)) * (1.0 / 3.0 + (s1 / (2.0 + s1)) * (s1 / (2.0 + s1)) * (0.2 + (s1 / (2.0 + s1)) * (s1 / (2.0 + s1)) * (1.0 / 7.0 + (s1 / (2.0 + s1)) * (s1 / (2.0 + s1)) / 9.0)))), abs(s1) < 0.5);
+  let s3: f32 = 2.0 * s2;
+  let s4: f32 = s0 + s3;
+  let s5: f32 = select(tanh(clamp(a_a, -20.0, 20.0)), a_a * (1.0 - a_a * a_a * (1.0 / 3.0 - a_a * a_a * (2.0 / 15.0 - a_a * a_a * (17.0 / 315.0 - a_a * a_a * 62.0 / 2835.0)))), abs(a_a) < 0.25);
+  let s6: f32 = 3.0 * s5;
+  let s7: f32 = s4 + s6;
+  return s7;
+}`,
+
+past: `fn sample_past(a_far: f32) -> f32 {
+  let s0: f32 = a_far - 5000.0;
+  let s1: f32 = log(s0);
+  return s1;
 }`,
 
 };

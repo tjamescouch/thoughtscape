@@ -6,7 +6,7 @@ mathematical-source, architecture, dependency, and verification rules for though
 
 > write ground height, terrain slopes, wind, clouds, water, motion, and `@` optimal choices once in `.sel`; derive browser modules directly from those `.sel` definitions so visuals, audio, and rules read the exact same numbers.
 
-- keep every function in `engine/field.mjs` and `examples/kite/kite.mjs` annotated with the exact `.sel` line it lowers [partial: the notes on `wy`, `wmag` and `cloud` abbreviate the line, and the one on `CLOUD_BASE` says `85` where the sel and the code say `104`] and verified against `sel` (`engine/check.mjs`, `examples/kite/check.mjs`)
+- keep every function in `engine/field.mjs` and `examples/kite/kite.mjs` annotated with the exact `.sel` line it lowers and verified against `sel` (`engine/check.mjs`, `examples/kite/check.mjs`)
 - reserve `.sel` for continuous physical fields, analytical derivatives, and `@` optimization; implement turns, scores, keyboard input, camera controls, and UI bookkeeping in ordinary JavaScript
 - never edit a browser copy on its own: change the `.sel`, then match it
 - the engine's field is adapted from hair trigger's `src/sel/hair_trigger_ballistics.sel`, by the same author, MIT
@@ -26,5 +26,6 @@ mathematical-source, architecture, dependency, and verification rules for though
 ## verification and licensing
 
 - verify deterministic flight bounds, tether and ground-clearance constraints, slope-following wind boundary conditions, and non-negative cloud density via `cd examples/kite && npm test`
-- verify [field parity](components/physical-field-engine.md#invariants) (`< 1e-9` relative error) and [choice quality](components/kite-selection-world.md#invariants) against upstream `sel` via `node engine/check.mjs` and `cd examples/kite && npm run check`, on any machine with `sel` installed [partial: both look for `sel` at one fixed path on the author's machine, and `engine/check.mjs` measures values below `1` absolutely]
+- verify [field parity](components/physical-field-engine.md#invariants) (`< 1e-9` relative error) and [choice quality](components/kite-selection-world.md#invariants) against upstream `sel` via `node engine/check.mjs` and `cd examples/kite && npm run check`, on any machine with `sel` installed, or with `SEL_PYTHON_SRC` naming the `src` folder of a checkout of it
+- run every `*.test.mjs` and every `check*.mjs` in `engine/` and `examples/` on each pull request, found by name
 - license all `.sel` programs, JavaScript modules, example worlds, and specifications under MIT (`LICENSE`)

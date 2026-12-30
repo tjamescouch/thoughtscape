@@ -1,0 +1,50 @@
+name: checks
+
+# New parts need no edit here. What runs is found by name:
+#   *.test.mjs   anywhere in engine/ or examples/: needs node only
+#   check*.mjs   anywhere in engine/ or examples/: compares a browser copy with sel, takes the python to use as its argument
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: node --test "engine/**/*.test.mjs" "examples/**/*.test.mjs"
+
+  against-sel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install selection-calculus==1.5.0
+      - name: every check*.mjs
+        run: |
+          failed=0
+          mapfile -t checks < <(git ls-files 'engine/check*.mjs' 'engine/**/check*.mjs' 'examples/**/check*.mjs' | sort -u)
+          [ "${#checks[@]}" -gt 0 ] || { echo "no checks found"; exit 1; }
+          for f in "${checks[@]}"; do
+            echo "== $f"
+            node "$f" python || failed=1
+          done
+          exit $failed

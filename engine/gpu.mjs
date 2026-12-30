@@ -37,18 +37,22 @@ export function createGpu(gl) {
       program: gl.getParameter(gl.CURRENT_PROGRAM), vao: gl.getParameter(gl.VERTEX_ARRAY_BINDING),
       draw: gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING), read: gl.getParameter(gl.READ_FRAMEBUFFER_BINDING),
       view: gl.getParameter(gl.VIEWPORT), unit: gl.getParameter(gl.ACTIVE_TEXTURE),
-      flip: gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL), on: off.filter((what) => gl.isEnabled(what)), textures: [],
+      flip: gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL), premultiply: gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL),
+      on: off.filter((what) => gl.isEnabled(what)), textures: [],
     };
     for (let i = 0; i < units; i++) {
       gl.activeTexture(gl.TEXTURE0 + i);
       was.textures.push(gl.getParameter(gl.TEXTURE_BINDING_2D));
     }
+    // a program thrown away while it is the current one lives only until another takes its place
+    if (was.program && gl.getProgramParameter(was.program, gl.DELETE_STATUS)) was.program = null;
     try {
       return work();
     } finally {
       was.textures.forEach((texture, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, texture); });
       gl.activeTexture(was.unit);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, was.flip);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, was.premultiply);
       gl.useProgram(was.program);
       gl.bindVertexArray(was.vao);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, was.draw);
@@ -133,6 +137,7 @@ export function createGpu(gl) {
               gl.activeTexture(gl.TEXTURE0);
               gl.bindTexture(gl.TEXTURE_2D, texture);
               gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+              gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
               gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, gl.RGBA, gl.FLOAT, numbers);
             });
           },

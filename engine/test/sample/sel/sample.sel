@@ -1,6 +1,8 @@
 -- A small .sel that exercises engine/tools/compile_sel.py: a hill, its slopes, a gust over it and a choice.
 -- compile: wgsl
 -- compile: skip corner
+-- compile: range far 5001 9000
+-- compile: range a -60 60
 
 tall = 60
 wide = 1800
@@ -12,6 +14,8 @@ hill_gx(x, z) = '[x] hill(x, z)
 hill_gz(x, z) = '[z] hill(x, z)
 gust(x, z, t) = select(x < 10, 7.5 + 2.5 * sin(0.11 * t + exact), max(0, tanh(z / 50))) + third * mod(x - t, 7) + 0.01 * abs(z)^1.5
 speed(u, w) = sqrt(u^2 + w^2 + 1e-9)
+small(a) = expm1(a) + 2 * log1p(a^2) + 3 * tanh(a)   -- shaders lose these near 0, and some lose tanh far from it
+past(far) = log(far - 5000)        -- has a value only in its range
 corner(x, z) = [hill(x, z), gust(x, z, 0)]
 
 best = @[p: [2]] (p[0] - 3)^2 + (p[1] + 1)^2

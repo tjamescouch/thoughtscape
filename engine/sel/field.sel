@@ -1,7 +1,7 @@
 -- thoughtscape: the world's physical fields, in sel.
 -- Adapted from hair trigger's src/sel/hair_trigger_ballistics.sel (same author, MIT): its 3d wind
 -- vector field and seeded height map, with the terrain deflection and the cloud tensor added here.
--- Every function is one line of engine/product.md. engine/field.mjs is the browser's copy of this file.
+-- Its spec is owl/components/physical-field-engine.md. engine/field.mjs is the browser's copy of this file.
 
 -- ---- the height map ---------------------------------------------------------------------------
 -- a hill, 60 m tall, centred at (40, 30), on a 100 m x 100 m field. seed, warp: a seeded fold so
@@ -31,7 +31,11 @@ wmag(x, y, z, t) = sqrt(wx(x, y, z, t)^2 + wy(x, y, z, t)^2 + wz(x, y, z, t)^2)
 -- ---- the cloud tensor field --------------------------------------------------------------------
 -- cloud water at a point, 0 clear to 1 solid, carried along by the prevailing wind: the pattern is
 -- read at the point the air came from (semi-lagrangian back-trace), as hair trigger advects its
--- four-layer cloud tensor. orographic lift makes more cloud over the hill, and it thins with height.
+-- four-layer cloud tensor. drift_x, drift_z: how far that wind has carried the air since t = 0, the
+-- integrals of u0 and v0, so the clouds freshen, drop and veer with it. orographic lift makes more
+-- cloud over the hill, and it thins with height.
 cloud_pattern(x, y, z) = 0.5 + 0.5 * sin(0.047 * x + 0.021 * y) * cos(0.039 * z - 0.017 * y) * sin(0.023 * x + 0.031 * z)
+drift_x(t) = 7.5 * t + 2.5 / 0.11 * (1 - cos(0.11 * t))
+drift_z(t) = 2.2 / 0.067 * (1 - cos(0.067 * t))
 cloud_base = 104
-cloud(x, y, z, t) = max(0.0, (cloud_pattern(x - 9 * t, y, z - 3 * t) - 0.52) * exp(-((y - cloud_base) / 34)^2) + 0.30 * (ground(x, z) / 60) * exp(-((y - cloud_base) / 46)^2))
+cloud(x, y, z, t) = max(0.0, (cloud_pattern(x - drift_x(t), y, z - drift_z(t)) - 0.52) * exp(-((y - cloud_base) / 34)^2) + 0.30 * (ground(x, z) / 60) * exp(-((y - cloud_base) / 46)^2))

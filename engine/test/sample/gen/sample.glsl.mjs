@@ -1,5 +1,5 @@
 // Written by engine/tools/compile_sel.py. Do not edit: change sel/sample.sel and run it again.
-// sha256 of sel/sample.sel: d57df274a55a192ac0a67af96afbefdfda2e168eb23637ee9bd6c2e45e4ebcf2
+// sha256 of sel/sample.sel: c9b0741a2e3a7834054b69c98f092f3eae0b3d07b317c7a8eee584d698b91c53
 // sel 1.3.0, sel2metal 0.2.0
 
 export const glsl = {
@@ -67,7 +67,7 @@ gust: `float sample_gust(float a_x, float a_z, float a_t) {
   float s4 = 2.5 * s3;
   float s5 = 7.5 + s4;
   float s6 = a_z / 50.0;
-  float s7 = tanh(s6);
+  float s7 = (abs(s6) < 0.25 ? s6 * (1.0 - s6 * s6 * (1.0 / 3.0 - s6 * s6 * (2.0 / 15.0 - s6 * s6 * (17.0 / 315.0 - s6 * s6 * 62.0 / 2835.0)))) : tanh(clamp(s6, -20.0, 20.0)));
   float s8 = max(0.0, s7);
   float s9 = s0b ? s5 : s8;
   float s10 = a_x - a_t;
@@ -88,6 +88,24 @@ speed: `float sample_speed(float a_u, float a_w) {
   float s3 = s2 + 1e-09;
   float s4 = sqrt(s3);
   return s4;
+}`,
+
+small: `float sample_small(float a_a) {
+  float s0 = (abs(a_a) < 0.5 ? a_a * (1.0 + a_a / 2.0 * (1.0 + a_a / 3.0 * (1.0 + a_a / 4.0 * (1.0 + a_a / 5.0 * (1.0 + a_a / 6.0 * (1.0 + a_a / 7.0)))))) : exp(a_a) - 1.0);
+  float s1 = a_a * a_a;
+  float s2 = (abs(s1) < 0.5 ? 2.0 * (s1 / (2.0 + s1)) * (1.0 + (s1 / (2.0 + s1)) * (s1 / (2.0 + s1)) * (1.0 / 3.0 + (s1 / (2.0 + s1)) * (s1 / (2.0 + s1)) * (0.2 + (s1 / (2.0 + s1)) * (s1 / (2.0 + s1)) * (1.0 / 7.0 + (s1 / (2.0 + s1)) * (s1 / (2.0 + s1)) / 9.0)))) : log(1.0 + s1));
+  float s3 = 2.0 * s2;
+  float s4 = s0 + s3;
+  float s5 = (abs(a_a) < 0.25 ? a_a * (1.0 - a_a * a_a * (1.0 / 3.0 - a_a * a_a * (2.0 / 15.0 - a_a * a_a * (17.0 / 315.0 - a_a * a_a * 62.0 / 2835.0)))) : tanh(clamp(a_a, -20.0, 20.0)));
+  float s6 = 3.0 * s5;
+  float s7 = s4 + s6;
+  return s7;
+}`,
+
+past: `float sample_past(float a_far) {
+  float s0 = a_far - 5000.0;
+  float s1 = log(s0);
+  return s1;
 }`,
 
 };

@@ -35,6 +35,7 @@ export function createStage(canvas) {
   let fast = false;
   on(window, "keydown", (e) => {
     fast = e.shiftKey;
+    if (e.metaKey || e.key === "Meta") held.clear();       // a Mac does not say when a key is let go while Cmd is down
     if (!FLY[e.code] || !controls.enabled || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.target.closest?.("input, select, textarea, [contenteditable], [role=dialog]")) return;
     held.add(e.code);
@@ -62,15 +63,17 @@ export function createStage(canvas) {
   }
 
   // ---- size ----
+  let sized = false;
   function fit() {
-    if (renderer.xr.isPresenting) return;                  // the headset has its own
+    if (sized || renderer.xr.isPresenting) return;         // the headset has its own
+    sized = true;
     const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight);
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
-  const watch = new ResizeObserver(fit);
+  const watch = new ResizeObserver(() => { sized = false; });   // a new size clears the canvas, so wait for the frame that draws it
   watch.observe(canvas);
   undo.push(() => watch.disconnect());
   fit();
@@ -88,6 +91,7 @@ export function createStage(canvas) {
       renderer.setAnimationLoop(callback && ((now) => {
         const seconds = last === null ? 0 : Math.max(0, now - last) / 1000;
         last = now;
+        fit();
         fly(seconds);
         callback(seconds);
         renderer.render(scene, camera);

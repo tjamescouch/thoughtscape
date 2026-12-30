@@ -1,10 +1,33 @@
-"""Evaluate expressions of a .sel file, so a browser copy can be checked against the sel itself.
-Usage: eval_sel.py FILE.sel  < one expression per line  > one value per line"""
-import sys, pathlib
-sys.path.insert(0, "/Users/jamescouch/dev/selection-calculus/sel/src")
-import sel  # noqa: E402
+"""Ask sel itself, so a browser copy can be checked against it.
 
-p = sel.load(pathlib.Path(sys.argv[1]))
-for line in sys.stdin.read().splitlines():
-    if line.strip():
-        print(repr(float(p.eval(line.strip()))))
+    eval_sel.py FILE.sel            < one expression per line  > one value per line
+    eval_sel.py --solve NAME FILE.sel                          > one line of json: the point it chose, unrounded
+
+sel is the one installed (pip install selection-calculus), or a checkout of it named by SEL_PYTHON_SRC."""
+import json, os, pathlib, sys
+
+sys.path.pop(0)                    # this folder: its own sel/ would be taken for the package
+
+if os.environ.get("SEL_PYTHON_SRC"):
+    src = pathlib.Path(os.environ["SEL_PYTHON_SRC"]).expanduser()
+    if not (src / "sel" / "__init__.py").is_file():
+        sys.exit(f"SEL_PYTHON_SRC is {src}, which is not the src folder of sel: it holds no sel/__init__.py.")
+    sys.path.insert(0, str(src))
+try:
+    import sel  # noqa: E402
+except ModuleNotFoundError as err:
+    if err.name != "sel":
+        raise
+    sys.exit("sel is not installed. Run: pip install selection-calculus, or set SEL_PYTHON_SRC to the src folder of a checkout.")
+
+if sys.argv[1] == "--solve":
+    w = sel.load(pathlib.Path(sys.argv[3])).run(sys.argv[2])
+    print(json.dumps({
+        "values": {k: [float(x) for x in v.reshape(-1)] for k, v in w.values.items()},
+        "converged": bool(w.converged), "violation": float(w.violation), "says": str(w),
+    }))
+else:
+    p = sel.load(pathlib.Path(sys.argv[1]))
+    for line in sys.stdin.read().splitlines():
+        if line.strip():
+            print(repr(float(p.eval(line.strip()))))
