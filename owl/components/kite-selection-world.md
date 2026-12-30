@@ -8,7 +8,7 @@ the question it exists to answer: can changing one english word change the maths
 
 - player hand state: ground-clamped `3`D position `[hx, ground(hx, hz) + 1.7, hz]` walked across the hill and string length `len`, `36 m` at the start and `8..70 m` in play
 - kite state: `3`D air position `pos`, sail orientation frame (`face` into local wind vector, `up` along string vector), `225`-vertex wind-pressured cloth ripple mesh, and scalar preference `want` (`+1` for strongest wind, `-1` for calmest wind)
-- `3`D visual world state: `260 x 260` height-mapped turf hill mesh, wind-advected `3`D air streamers, wind-leaning grass blades, moving cloud deck at nine heights, every `9 m` from `74 m` to `146 m`, string sagging under its own weight [partial: drawn as half a sine wave, deepest at `3.5%` of the string's length however taut it is, not as a catenary], orbit camera with yellow azimuth and blue elevation drag-arc guides, and plain-English status HUD
+- `3`D visual world state: `260 x 260` height-mapped turf hill mesh, wind-advected `3`D air streamers, wind-leaning grass blades, moving cloud deck at nine heights, every `9 m` from `74 m` to `146 m`, string hanging under its own weight as a catenary `len` long, straight when taut, and lying on the grass where it would hang lower, where less of it is drawn than is out: about `31` of `36 m`, or `54` of `70`, with the kite close, orbit camera with yellow azimuth and blue elevation drag-arc guides, and plain-English status HUD
 
 ## capabilities
 
@@ -17,14 +17,17 @@ the question it exists to answer: can changing one english word change the maths
 - trail the kite smoothly toward its chosen `@` target at no more than its `11 m/s` flight speed within the limits below
 - walk the player hand across the hill (`Arrow` keys, `22 m/s` along each axis unless the kite would be pulled into the hill, stopping at the edges of the field) and let out or reel in the string (`[` and `]`, `22 m/s` where the kite can follow), pulling the kite along when tether tension demands it
 - render the `3`D hill, `3`D wind streamers (air following the wind's direction at `3.4` times its speed, brighter where it is faster), grass that all leans with the wind `1 m` above the hand (`2.7 m` above the ground), the cloud field, backlit `225`-point rippling cloth sail, drag-arc camera guides (allowing views from anywhere at least `0.6 m` above the hill, including underneath the sail, with the wheel zooming between `6 m` and `340 m`), and a live plain-English sentence restating what the kite is doing
+- test the page's speed at a link ending in `?speed`, with nothing to press: after `3 s` of warming up it flies the kite by itself for `20 s` with everything drawn, then shows one line to read aloud, such as `Smooth: 60 frames a second`, and under it the share of late frames, the slowest frame, the window's size and the graphics' name if the browser gives one. a steady `30` a second is named as perhaps the screen's or a low-power mode's limit. a tab hidden meanwhile says so and starts again. nothing is stored or sent
 
 ## interfaces
 
 exposes:
 - `examples/kite/kite.sel` - two-line constrained `@` objective over [physical-field-engine](physical-field-engine.md)
-- `examples/kite/kite.mjs` - pure ES module exporting `SPEED`, `CLEAR`, `LOW`, `hold`, `kite`, `pull`, `fly`, `ripple`, and `frame`
+- `examples/kite/kite.mjs` - pure ES module exporting `SPEED`, `CLEAR`, `LOW`, `hold`, `kite`, `pull`, `fly`, `ripple`, `frame`, and `string`
+- `examples/kite/flight.mjs` - pure ES module exporting `STEP`, `FIELD`, `start`, `step`, and `clock`: the page's world and the fixed step that moves it
+- `examples/kite/speed.mjs` - pure ES module exporting `WARM`, `RUN`, `autopilot`, `wants`, `judge`, `words`, and `speedTest`
 - `examples/kite/index.html` - zero-build Three.js browser page playable via any static HTTP server (`cd examples/kite && npm start`)
-- `examples/kite/test/kite.test.mjs` and `examples/kite/check.mjs` - invariant unit suite and `sel` L-BFGS parity checker
+- `examples/kite/test/` and `examples/kite/check.mjs` - invariant unit suite and `sel` L-BFGS parity checker
 
 depends on:
 - [physical-field-engine](physical-field-engine.md) (`engine/field.mjs` and `engine/sel/field.sel`)
@@ -41,4 +44,4 @@ depends on:
 - the hill drawn is the engine's height map; the land past the field, the haze, the turf's grain and the sky are only drawing
 - flipping `want` from `+1` (`strongest`) to `-1` (`calmest`) moves the kite by `> 10 m` into calmer air (`> 1 m/s` lower wind speed)
 - the browser's constrained `@` search finds wind at least as good (within `1e-3 m/s`) as `sel run ... via lbfgs seeds 0..9` on all five configurations of `check.mjs`, both answers within the string and clear of the ground to `1e-6 m`
-- the page holds `60` frames a second on a laptop [unclear: which laptop? choosing the kite's point takes about `1.5 ms` of the `16.7`, and nobody has measured a whole frame]
+- the page is smooth on a laptop, the author's own MacBook Air, tested at <https://tjamescouch.github.io/thoughtscape/examples/kite/?speed> [partial: not yet measured there, and its model is not yet known. the author's desktop, an M3 Ultra, holds `60` in headless Chrome at `1280 x 800`, and draws about `170` with the display's limit lifted]. smooth is `58` frames a second or more, `60` on most screens, with no more than `1%` of frames over `33 ms`

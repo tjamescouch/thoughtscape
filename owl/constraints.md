@@ -18,7 +18,7 @@ mathematical-source, architecture, dependency, and verification rules for though
 
 ## deterministic runtime and zero build step
 
-- advance everything that moves by one fixed time step, whatever the display's frame rate [not-implemented: the kite page steps by the time since the last frame, at most `0.05 s`, so the same keys on two displays give flights that are close but not equal]
+- advance everything that moves by one fixed time step, whatever the display's frame rate: `1/120 s` on the kite page. what the player does takes effect at the first step after it, so the same keys at the same times give the same flight, bit for bit, on any display. a display that falls more than `0.05 s` behind slows the world down
 - run approved worlds deterministically in modern browsers from plain static ES modules (`index.html` + `.mjs`) with zero bundler step, nothing stored, nothing sent, no network beyond the page's own files and Three.js, and zero LLM present at play time
 - restrict external browser rendering dependencies in `examples/kite/` to Three.js (`0.160.0`) used strictly for `3`D drawing, never for physical field or `@` solver state
 - keep model hosting and weight training outside the engine; the engine defines only player slots that a person, script, or model may occupy
@@ -26,6 +26,6 @@ mathematical-source, architecture, dependency, and verification rules for though
 ## verification and licensing
 
 - verify deterministic flight bounds, tether and ground-clearance constraints, slope-following wind boundary conditions, and non-negative cloud density via `cd examples/kite && npm test`
-- verify [field parity](components/physical-field-engine.md#invariants) (`< 1e-9` relative error) and [choice quality](components/kite-selection-world.md#invariants) against upstream `sel` via `node engine/check.mjs` and `cd examples/kite && npm run check`, on any machine with `sel` installed, or with `SEL_SRC` naming a checkout of it
+- verify [field parity](components/physical-field-engine.md#invariants) (`< 1e-9` relative error) and [choice quality](components/kite-selection-world.md#invariants) against upstream `sel` via `node engine/check.mjs` and `cd examples/kite && npm run check`, on any machine with `sel` installed, or with `SEL_PYTHON_SRC` naming a checkout of it
 - run every `*.test.mjs` and every `check*.mjs` in `engine/` and `examples/` on each pull request, found by name
 - license all `.sel` programs, JavaScript modules, example worlds, and specifications under MIT (`LICENSE`)

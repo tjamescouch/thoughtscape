@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <meta charset="utf-8">
 <title>Kite</title>
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { color-scheme: dark; }
@@ -12,19 +13,27 @@
   kbd { background: #1e293b; border: 1px solid #475569; border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px; font: inherit; font-size: .85em; }
   #want { position: fixed; right: 16px; top: 52px; background: #1e293b; color: #e2e8f0; border: 1px solid #475569; border-radius: 999px; padding: 8px 18px; font: inherit; cursor: pointer; }
   #want:hover { border-color: #fcd34d; }
+  @media (max-width: 720px) { #want { top: auto; bottom: 76px; right: 50%; transform: translateX(50%); white-space: nowrap; } }   /* clear of the sentence */
+  #speed { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); width: max-content; max-width: calc(100vw - 64px); box-sizing: border-box; background: #0f172aee; border: 1px solid #475569; border-radius: 14px; padding: 16px 24px; text-align: center; }
+  #speed strong { display: block; font-size: clamp(1.5rem, 6vw, 3rem); line-height: 1.2; }
+  #speed p { margin: 8px 0 0; font-size: .9rem; color: #cbd5e1; overflow-wrap: anywhere; }
+  #speed.running { top: auto; bottom: 130px; transform: translateX(-50%); padding: 8px 18px; }
+  #speed.running strong { font-size: 1.1rem; }
 </style>
 <div id="says"></div>
+<div id="speed" role="status" hidden></div>
 <button id="want">Look for the calmest wind instead</button>
 <div id="keys"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> walk &nbsp;·&nbsp; <kbd>[</kbd><kbd>]</kbd> string &nbsp;·&nbsp; <kbd>S</kbd> switch &nbsp;·&nbsp; drag to look, wheel to zoom</div>
 <script type="importmap">{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }</script>
 <script type="module">
-// Drawing, input and the clock. Every number it draws comes from the engine's field or from kite.mjs.
+// Drawing and input. Every number it draws comes from the engine's field, kite.mjs or flight.mjs.
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { ground, windVec, wmag, cloud, CLOUD_BASE } from "../../engine/field.mjs";
-import { kite, fly, frame, ripple, hold, pull, CLEAR } from "./kite.mjs";
+import { frame, ripple, string } from "./kite.mjs";
+import { start, step, clock, STEP, FIELD as M } from "./flight.mjs";
+import { speedTest, autopilot, wants, words } from "./speed.mjs";
 
-const M = 100;                                   // the field is M x M metres
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0xb7c6d4, 0.0021);   // the far land goes into the haze, as it does
 const SUN_DIR = new THREE.Vector3(-105, 62, 72).normalize();
@@ -65,7 +74,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.enableDamping = true; controls.dampingFactor = 0.08;
+controls.enableDamping = true; controls.dampingFactor = 0.041;   // per step
 controls.minDistance = 6; controls.maxDistance = 340;    // look from anywhere, underneath included
 
 { // the sky itself lights the world: everything picks up its colour, as hair trigger does
@@ -206,18 +215,21 @@ const sg = new THREE.BufferGeometry();
 sg.setAttribute("position", new THREE.BufferAttribute(spos, 3));
 sg.setAttribute("color", new THREE.BufferAttribute(scol, 3));
 scene.add(new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false })));
-const seeds = [], rnd = () => Math.random();
+let dice = 5;
+const seeds = [], rnd = () => ((dice = (dice * 1103515245 + 12345) % 2147483648) / 2147483648);   // the same air every time
 const respawn = (s) => { s.p = [rnd() * M * 1.3 - M * 0.15, 4 + rnd() * 120, rnd() * M * 1.3 - M * 0.15]; s.age = rnd() * 3.2; s.trail = Array.from({ length: TRAIL + 1 }, () => [...s.p]); };
 for (let i = 0; i < STREAM; i++) { const s = {}; respawn(s); seeds.push(s); }
-function stepStreams(dt, t) {
+function stepStreams(dt, t, mark) {
   for (const s of seeds) {
     s.age += dt;
     const w = windVec(s.p[0], s.p[1], s.p[2], t);
     s.p = [s.p[0] + w[0] * dt * 3.4, s.p[1] + w[1] * dt * 3.4, s.p[2] + w[2] * dt * 3.4];
-    s.trail.pop(); s.trail.unshift([...s.p]);
+    if (mark) { s.trail.pop(); s.trail.unshift([...s.p]); } else s.trail[0] = [...s.p];
     const g = ground(s.p[0], s.p[2]);
     if (s.age > 4.5 || s.p[1] < g + 0.5 || s.p[1] > 150 || s.p[0] < -M * 0.3 || s.p[0] > M * 1.3 || s.p[2] < -M * 0.3 || s.p[2] > M * 1.3) respawn(s);
   }
+}
+function drawStreams(t) {
   let k = 0, c = 0;
   for (const s of seeds) {
     const fade = Math.min(1, s.age * 1.6, (4.5 - s.age) * 1.2);
@@ -237,16 +249,14 @@ function stepStreams(dt, t) {
 // ---- the hand, the string and the kite ------------------------------------------------------------
 // ?calm starts it looking for the calmest wind, ?string=NN sets the string: for the examples
 const q = new URLSearchParams(location.search);
-let handXZ = [22, 14], len = +q.get("string") || 36, want = q.has("calm") ? -1 : 1;
-const handPos = () => [handXZ[0], ground(handXZ[0], handXZ[1]) + 1.7, handXZ[1]];
-let pos = kite(handPos(), len, 0, want);          // it starts where it belongs, not mid-flight
+const world = start({ len: +q.get("string") || 36, want: q.has("calm") ? -1 : 1 });
 
 const person = new THREE.Group();
 const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.45, 1.3, 4, 8), new THREE.MeshStandardMaterial({ color: 0x27354a, roughness: 0.85 }));
 body.castShadow = true; person.add(body);
 scene.add(person);
 
-const SP = 14;
+const SP = 48;
 const stringGeo = new THREE.BufferGeometry().setFromPoints(Array.from({ length: SP }, () => new THREE.Vector3()));
 scene.add(new THREE.Line(stringGeo, new THREE.LineBasicMaterial({ color: 0xf1f5f9, transparent: true, opacity: 0.8 })));
 
@@ -260,13 +270,12 @@ const sailMesh = new THREE.Mesh(sail, new THREE.MeshPhysicalMaterial({
 sailMesh.castShadow = true;
 const spar = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 1), new THREE.MeshStandardMaterial({ color: 0x3b2f17 }));
 const kiteG = new THREE.Group(); kiteG.add(sailMesh); scene.add(kiteG);
-const TAILN = 16, tailGeo = new THREE.BufferGeometry().setFromPoints(Array.from({ length: TAILN }, () => new THREE.Vector3()));
+const TAILN = world.tail.length, tailGeo = new THREE.BufferGeometry().setFromPoints(Array.from({ length: TAILN }, () => new THREE.Vector3()));
 scene.add(new THREE.Line(tailGeo, new THREE.LineBasicMaterial({ color: 0xfca5a5 })));
-const tail = Array.from({ length: TAILN }, () => [...pos]);
 const SIZE = 7;                                    // the kite is 7 m across: a big one, so the sail reads
 
-function shapeSail(t) {
-  const f = frame(pos, handPos(), t);
+function shapeSail() {
+  const { pos, hand, t } = world, f = frame(pos, hand, t);
   // a frame for the sail: facing into the wind, leaning away from the string
   const fwd = new THREE.Vector3(...f.face).normalize();
   const up = new THREE.Vector3(...f.up).normalize();
@@ -301,9 +310,11 @@ scene.add(ring, bow, pin);
 let arcShow = 0;
 controls.addEventListener("start", () => { arcShow = 1; });
 controls.addEventListener("end", () => { arcShow = 0; });
-function drawOrbit(dt) {
+function fadeOrbit(dt) {
   const want = arcShow ? 0.85 : 0;                           // fade in while dragging, out after
   for (const o of [ring, bow, pin]) o.material.opacity += (want - o.material.opacity) * Math.min(1, dt * 7);
+}
+function drawOrbit() {
   if (ring.material.opacity < 0.004) { ring.visible = bow.visible = pin.visible = false; return; }
   ring.visible = bow.visible = pin.visible = true;
   const c = controls.target, v = new THREE.Vector3().subVectors(camera.position, c);
@@ -319,63 +330,75 @@ function drawOrbit(dt) {
 }
 
 const keys = new Set();
-addEventListener("keydown", (e) => { keys.add(e.key); if (e.key.toLowerCase() === "s") switchWant(); if (e.key.startsWith("Arrow")) e.preventDefault(); });
-addEventListener("keyup", (e) => keys.delete(e.key));
+const time = clock(tick);                          // everything that moves, moves in tick
+addEventListener("keydown", (e) => { if (!e.repeat) time.at(e.timeStamp, () => { keys.add(e.key); if (e.key.toLowerCase() === "s") switchWant(); }); if (e.key.startsWith("Arrow")) e.preventDefault(); });
+addEventListener("keyup", (e) => time.at(e.timeStamp, () => keys.delete(e.key)));
 const btn = document.getElementById("want");
-if (want < 0) btn.textContent = "Look for the strongest wind instead";
-function switchWant() { want = -want; btn.textContent = want > 0 ? "Look for the calmest wind instead" : "Look for the strongest wind instead"; }
-btn.onclick = switchWant;
+const nameButton = () => { btn.textContent = `Look for the ${world.want > 0 ? "calmest" : "strongest"} wind instead`; };
+nameButton();
+function switchWant() { world.want = -world.want; nameButton(); }
+btn.onclick = (e) => time.at(e.timeStamp, switchWant);
 addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 
 { // start beside the flyer, looking up the string: close enough to see the grass move
-  const h0 = handPos();
+  const h0 = world.hand, pos = world.pos;
   camera.position.set(h0[0] - 17, h0[1] + 9, h0[2] - 15);
   controls.target.set((h0[0] + pos[0]) / 2, (h0[1] + pos[1]) / 2 + 4, (h0[2] + pos[2]) / 2);
   controls.update();
 }
-let t = 0, last = performance.now(), layer = 0, said = 0;
-for (const l of cloudLayers) paintCloud(l, 0);
-function loop(now) {
-  const dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt;
-  const held = (k) => (keys.has(k) ? 22 * dt : 0), was = handPos(), [x0, z0] = handXZ;
-  const x = held("ArrowRight") - held("ArrowLeft"), z = held("ArrowUp") - held("ArrowDown");
-  const walk = (k) => {
-    handXZ = [Math.max(0, Math.min(M, x0 + x * k)), Math.max(0, Math.min(M, z0 + z * k))];
-    return handPos();
-  };
-  const reel = held("]") - held("["), wish = reel ? Math.max(8, Math.min(70, len + reel)) : len;
-  let hand; [hand, len] = pull(pos, len, walk, wish, dt);
-  handXZ = [hand[0], hand[2]];
-
-  pos = fly(pos, kite(hand, len, t, want, pos), hand, len, dt, was);
-  const f = shapeSail(t);
-  person.position.set(hand[0], hand[1] - 0.9, hand[2]);
-
-  // the string sags a little under its own weight
-  const pts = [];
-  for (let i = 0; i < SP; i++) {
-    const a = i / (SP - 1), sag = Math.sin(Math.PI * a) * len * 0.035;
-    pts.push(new THREE.Vector3(hand[0] + (pos[0] - hand[0]) * a, hand[1] + (pos[1] - hand[1]) * a - sag, hand[2] + (pos[2] - hand[2]) * a));
+// ?speed: a test that runs itself, for reading the result aloud. nothing is stored or sent
+let testing = q.has("speed") ? speedTest() : null, hidden = "", left = 0;
+const board = document.getElementById("speed");
+function report(line, small, running) {
+  board.hidden = false; board.className = running ? "running" : "";
+  board.replaceChildren(Object.assign(document.createElement("strong"), { textContent: line }),
+    ...small.map((s) => Object.assign(document.createElement("p"), { textContent: s })));
+}
+document.addEventListener("visibilitychange", () => {
+  if (testing) { testing.restart(); left = 0; hidden = "The tab was hidden, so the test started again."; }
+});
+function timeFrame(now) {
+  const { left: secs, verdict } = testing.frame(now);
+  if (verdict) {
+    testing = null;
+    const gl = renderer.getContext(), named = gl.getExtension("WEBGL_debug_renderer_info");
+    const { line, small } = words(verdict, `${innerWidth} x ${innerHeight}, drawn at ${renderer.getPixelRatio()}x`, named && gl.getParameter(named.UNMASKED_RENDERER_WEBGL));
+    report(line, small, false);
+  } else if (secs !== left && (left === 0 || secs % 5 === 0)) {
+    left = secs; report(`Testing speed: ${secs} seconds left`, hidden ? [hidden] : [], true);
   }
-  stringGeo.setFromPoints(pts);
+}
+let layer = 0, said = 0;
+for (const l of cloudLayers) paintCloud(l, 0);
+function tick() {
+  if (testing && world.want !== wants(world.t)) switchWant();
+  step(world, testing ? autopilot(world.t) : keys);
+  const { hand, pos } = world;
+  stepStreams(STEP, world.t, world.n % 2 === 0);
+  // look where the kite is, not at your feet: the sky is the point
+  controls.target.lerp(new THREE.Vector3((hand[0] + pos[0] * 2) / 3, (hand[1] + pos[1] * 3) / 4 + 4, (hand[2] + pos[2] * 2) / 3), 0.0253);
+  // the only limit on the camera is the ground itself
+  const floor = ground(camera.position.x, camera.position.z) + 0.6;
+  if (camera.position.y < floor) camera.position.y = floor;
+  controls.update();
+  fadeOrbit(STEP);
+}
+function loop(now) {
+  if (testing) timeFrame(now);
+  time.frame(now);
+  const { t, hand, pos, len, want, tail } = world, f = shapeSail();
+  person.position.set(hand[0], hand[1] - 0.9, hand[2]);
+  stringGeo.setFromPoints(string(hand, pos, len, SP).map((p) => new THREE.Vector3(...p)));
   // the tail follows the kite
-  tail.unshift([...pos]); tail.pop();
   tailGeo.setFromPoints(tail.map((p, i) => new THREE.Vector3(p[0], p[1] - i * 0.22, p[2])));
 
   { // the grass leans with the engine's own prevailing wind, read at the hand
     const w = windVec(hand[0], hand[1] + 1, hand[2], t);
     grassUniforms.uWind.value.set(w[0] * 0.055, w[2] * 0.055); grassUniforms.uTime.value = t;
   }
-  stepStreams(dt, t);
+  drawStreams(t);
   paintCloud(cloudLayers[layer = (layer + 1) % cloudLayers.length], t);
-
-  // look where the kite is, not at your feet: the sky is the point
-  controls.target.lerp(new THREE.Vector3((hand[0] + pos[0] * 2) / 3, (hand[1] + pos[1] * 3) / 4 + 4, (hand[2] + pos[2] * 2) / 3), 0.05);
-  // the only limit on the camera is the ground itself
-  const floor = ground(camera.position.x, camera.position.z) + 0.6;
-  if (camera.position.y < floor) camera.position.y = floor;
-  controls.update();
-  drawOrbit(dt);
+  drawOrbit();
   renderer.render(scene, camera);
 
   if (now - said > 180) {
@@ -388,5 +411,5 @@ function loop(now) {
 }
 requestAnimationFrame(loop);
 // for the examples gallery and for poking at it from the console
-window.__kite = { state: () => ({ pos, hand: handPos(), len, want, t }), camera, controls, scene, THREE };
+window.__kite = { state: () => ({ pos: world.pos, hand: world.hand, len: world.len, want: world.want, t: world.t, n: world.n }), camera, controls, scene, THREE };
 </script>

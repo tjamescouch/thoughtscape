@@ -41,6 +41,9 @@ cd examples/kite && npm start
 Then open http://localhost:5393/examples/kite/. Walk with the arrow keys, change the string with
 `[` and `]`, drag to look around, and press `S` to switch what the kite wants.
 
+To see whether your machine draws it smoothly, open http://localhost:5393/examples/kite/?speed and
+wait about 25 seconds.
+
 - `npm test` — the invariants of its spec.
 - `npm run check` — solves the same choices with sel itself and compares. It needs sel:
-  `pip install selection-calculus`, or `SEL_SRC` set to a checkout of it.
+  `pip install selection-calculus`, or `SEL_PYTHON_SRC` set to a checkout of it.

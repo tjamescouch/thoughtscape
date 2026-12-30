@@ -161,3 +161,25 @@ export function frame(pos, hand, t) {
   const ll = Math.hypot(...line) || 1;
   return { face, up: [line[0] / ll, line[1] / ll, line[2] / ll], speed: wl };
 }
+
+/**
+ * spec: the string hangs "as a catenary", `len` long, and lies on the grass where it would hang lower.
+ * n points from the hand to the kite, evenly spaced along the string.
+ */
+export function string(hand, pos, len, n) {
+  const dx = pos[0] - hand[0], dz = pos[2] - hand[2], up = pos[1] - hand[1];
+  const across = Math.max(1e-3, Math.hypot(dx, dz)), slack = Math.sqrt(Math.max(0, len * len - up * up)) / across;
+  const pts = Array.from({ length: n }, (_, i) => i / (n - 1));
+  if (!(slack > 1 + 1e-9)) return pts.map((k) => add(hand, [dx, up, dz], k));      // taut: straight
+  let lo = 0, hi = 1;                                       // sinh(z) / z = slack gives the curve's scale
+  while (Math.sinh(hi) / hi < slack) hi *= 2;
+  for (let i = 0; i < 60; i++) { const z = (lo + hi) / 2; if (Math.sinh(z) / z < slack) lo = z; else hi = z; }
+  const z = (lo + hi) / 2, a = across / (2 * z), u0 = Math.atanh(up / len) - z, s0 = a * Math.sinh(u0);
+  return pts.map((k, i) => {
+    if (i === 0) return [...hand];
+    if (i === n - 1) return [...pos];
+    const s = s0 + k * len, x = a * (Math.asinh(s / a) - u0) / across;
+    const p = [hand[0] + dx * x, hand[1] + Math.hypot(a, s) - Math.hypot(a, s0), hand[2] + dz * x];
+    return [p[0], Math.max(p[1], ground(p[0], p[2]) + 0.05), p[2]];
+  });
+}
