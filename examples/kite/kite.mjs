@@ -12,19 +12,19 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const size = (a) => Math.hypot(...a);
 const gap = (a, b) => size(sub(a, b));
 
-/** How far a point is above the floor: 0 is exactly CLEAR above the hill. */
-const spare = (p) => p[1] - ground(p[0], p[2]) - CLEAR;
+/** How far a point is above a floor `by` metres over the hill: CLEAR for flying, 0 for the ground itself. */
+const spare = (p, by = CLEAR) => p[1] - ground(p[0], p[2]) - by;
 /** The way to more clearance: the gradient of spare. */
 const uphill = (p) => [-ground_gx(p[0], p[2]), 1, -ground_gz(p[0], p[2])];
 /** The nearest point of a ball. */
 const into = (p, c, r) => { const d = gap(p, c); return d <= r ? p : add(c, sub(p, c), r / d); };
-/** The nearest point that is clear of the hill, taking the slope there as flat. */
-const lifted = (p) => { const g = uphill(p); return add(p, g, Math.max(0, -spare(p)) / dot(g, g)); };
+/** The nearest point of the floor or above it, taking the slope there as flat. */
+const lifted = (p, by) => { const g = uphill(p); return add(p, g, Math.max(0, -spare(p, by)) / dot(g, g)); };
 /** Between `low`, under the floor, and `high`, above it: a point of the floor, on its clear side. */
-const surface = (low, high) => {
+const surface = (low, high, by) => {
   for (let i = 0; i < 40; i++) {
     const mid = add(low, sub(high, low), 0.5);
-    if (spare(mid) >= 0) high = mid; else low = mid;
+    if (spare(mid, by) >= 0) high = mid; else low = mid;
   }
   return high;
 };
@@ -37,11 +37,14 @@ const reaches = (hand, len) => spare(add(hand, [0, len, 0])) >= 0;
  * Spec: on a string too short to reach clear air the kite is "len straight above the hand".
  */
 export function hold(p, hand, len) {
-  const top = add(hand, [0, len, 0]);
-  if (!reaches(hand, len)) return top;
+  return reaches(hand, len) ? above(p, hand, len, CLEAR) : add(hand, [0, len, 0]);
+}
+
+/** A point near `p`, inside the string and `by` above the hill. Straight above the hand there must be one. */
+function above(p, hand, len, by) {
   let q = into(p, hand, len);
-  for (let i = 0; i < 3 && spare(q) < 0; i++) q = into(lifted(q), hand, len);
-  return spare(q) >= 0 ? [...q] : surface(q, top);          // the string's ball is convex: the way to the top stays in it
+  for (let i = 0; i < 3 && spare(q, by) < 0; i++) q = into(lifted(q, by), hand, len);
+  return spare(q, by) >= 0 ? [...q] : surface(q, add(hand, [0, len, 0]), by);   // the string's ball is convex: the way up stays in it
 }
 
 /**
@@ -92,9 +95,15 @@ function both(p, [a, ra], [b, rb], far = false) {
  * The string, the step and the floor hold together wherever one point can satisfy all three.
  * Where none can, they give way in this order, by as little as is needed:
  *   the floor first: the kite goes as clear of the hill as the string and its speed allow, and climbs back;
- *   then the step, only when the string is reeled in faster than the kite flies. the string never stretches.
+ *   then the step, when the string is reeled in faster than the kite flies, or at the ground itself.
+ * The string never stretches, and the kite is never under the ground.
  */
 export function fly(pos, target, hand, len, dt, was = hand) {
+  const q = glide(pos, target, hand, len, dt, was);
+  return spare(q, 0) >= 0 ? q : above(q, hand, len, 0);
+}
+
+function glide(pos, target, hand, len, dt, was) {
   const own = SPEED * dt, d = sub(target, pos), r = size(d);
   const pulled = Math.max(0, gap(pos, hand) - len);         // how far the string drags it, if it does nothing
   let reach = own + gap(hand, was);
