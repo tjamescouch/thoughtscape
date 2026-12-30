@@ -181,6 +181,16 @@ test("a piece comes off a slope mirrored about its normal, whichever way the slo
   }
 });
 
+test("a piece thrown up flies as it would with steps a hundred times finer", () => {
+  const thrown = (dt) => {
+    const p = pieces(1, { position: new Float64Array([0, 1, 0]), velocity: new Float64Array([3, 50, 0]), dragPerMass: new Float64Array([0.02]), bounce: new Float64Array([0.3]) });
+    for (let k = 0; k < Math.round(5 / dt); k++) stepPieces(p, k * dt, dt, still, flat);
+    return [...p.position];
+  };
+  const coarse = thrown(1 / 60), fine = thrown(1 / 6000);
+  assert.ok(apart(coarse, fine) < 0.005, `${apart(coarse, fine)} m apart after 5 s`);
+});
+
 test("bouncing pieces never gain energy in still air, and all come to rest, however bouncy", () => {
   const hills = makeHills({ seed: 4 });
   for (const ground of [flat, hills]) for (const drag of [0, 0.02, 0.5]) {
