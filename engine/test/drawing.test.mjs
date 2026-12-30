@@ -14,6 +14,16 @@ describe("in a browser", { skip: noChrome }, () => {
     return p;
   }
 
+  // ---- browser.mjs, which every test here leans on ----
+  test("if Chrome stops in the middle of a test, the test fails instead of waiting for ever", { timeout: 20000 }, async () => {
+    const other = await openBrowser(), p = await other.open(), waits = p.run(() => new Promise(() => {}));
+    process.kill(other.pid, "SIGKILL");
+    await assert.rejects(waits, /Chrome stopped/);
+    await assert.rejects(p.run(() => 1), /Chrome stopped/);
+    await assert.rejects(other.open(), /Chrome stopped/);
+    await other.close();
+  });
+
   // ---- gpu.mjs ----
   const withGpu = async (t) => {
     const p = await page(t);
