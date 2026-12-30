@@ -248,8 +248,8 @@ export function makeSky(stage, { biome, hour, dayLength } = {}) {
     phase: "air",
     /** The unit vector towards the sun; its y is below 0 at night. */
     sun,
-    /** Make it this hour now. */
-    setHour(h) { day.set(h, now); },
+    /** Make it this hour at the time t. A world gives its own t, so there setHour(hour) is right even while this is off or hidden. */
+    setHour(h, t = now) { day.set(h, t); },
     setEffect(name, value) {
       if (!Object.hasOwn(on, name)) throw new Error(`a sky has no effect called ${name}; it has ${Object.keys(on).join(", ")}`);
       on[name] = Boolean(value);

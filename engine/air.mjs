@@ -59,7 +59,8 @@ export function makeAir({ seed = 1, ground, w0 = 3.8, wz0 = -2.9, swirl = 2.8, h
     wind,
     /** The upward part alone. */
     rise: (x, y, z, t) => wind(x, y, z, t, one)[1],
-    setHour(h) { day.set(h, now); sunTime = NaN; },
+    /** Make it this hour at the time t. A world gives its own t, so there setHour(hour) is right even while this is off. */
+    setHour(h, t = now) { day.set(h, t); sunTime = NaN; },
     step(t, dt) { now = t + dt; },
     setOn() {},
     dispose() {},

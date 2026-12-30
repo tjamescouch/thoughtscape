@@ -46,6 +46,26 @@ describe("sky, clouds, grass and streamers, drawn", { skip: noChrome }, () => {
     assert.deepEqual(p.problems, []);
   });
 
+  test("sky and air agree on an hour set while the sky is on, off or hidden, or before the first step", async (t) => {
+    const p = await bare(t);
+    const rows = await p.run(() => {
+      const out = [];
+      for (const how of ["on", "off", "hidden"]) for (const before of [0, 150]) {
+        const world = createWorld({ ground, maxSteps: Infinity }), day = { hour: 3, dayLength: 600 };
+        const air = world.add("air", makeAir({ ground, w0: 0, wz0: 0, swirl: 0, ...day })), sky = world.add("sky", makeSky(stage, { biome: biome("beach"), ...day }), { visual: true });
+        const put = (on) => { if (how === "off") world.set("sky", on); if (how === "hidden") world.setDrawn("sky", on); };
+        put(false);
+        world.advance(before); air.setHour(12); sky.setHour(12); world.advance(50);                            // two hours
+        put(true);
+        const s = sky.sun(world.t, []), high = ground.height(80, 0) + 90, should = makeAir({ ground, w0: 0, wz0: 0, swirl: 0, hour: 14 });
+        out.push({ how, before, sky: Math.hypot(...s.map((v, i) => v - sunAt(14, [])[i])), air: Math.abs(air.rise(80, high, 0, world.t) - should.rise(80, high, 0, world.t)) });
+        world.dispose();
+      }
+      return out;
+    });
+    for (const r of rows) assert.ok(r.sky < 1e-9 && r.air < 1e-9, JSON.stringify(r));
+  });
+
   test("sky: the light comes from where the sun is, none of it from below, and the moon has the night", async (t) => {
     const p = await bare(t);
     const rows = await p.run(() => {

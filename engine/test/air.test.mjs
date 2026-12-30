@@ -19,6 +19,20 @@ const GROUNDS = {
   level: { height: () => 3, gradX: () => 0, gradZ: () => 0, version: 0 },
 };
 
+test("an hour set while the wind is off, or before the first step, counts from the moment it was set", () => {
+  const still = { seed: 4, ground: one, w0: 0, wz0: 0, swirl: 0 }, rise = (air, t) => air.rise(80, one.height(80, 0) + 90, 0, t);
+  for (const [off, before, after] of [[true, 100, 30], [true, 0, 30], [false, 0, 30], [false, 100, 30]]) {
+    const world = createWorld({ ground: one, maxSteps: Infinity }), air = world.add("air", makeAir({ ...still, hour: 3, dayLength: 240 }));
+    if (off) world.set("air", false);
+    world.advance(before);
+    air.setHour(12);
+    world.advance(after);                                    // three hours
+    if (off) world.set("air", true);
+    const is = rise(air, world.t), should = rise(makeAir({ ...still, hour: 15 }), world.t);
+    assert.ok(should > 0.1 && Math.abs(is - should) < 1e-9, `${off ? "off" : "on"}, set at ${before} s: ${is}, not ${should}`);
+  }
+});
+
 test("plainWind is hair trigger's wind, unchanged", () => {
   // from its own src/sel/hair_trigger_ballistics.sel at commit 6a80b2c, worked out by sel
   for (const [at, is] of [
