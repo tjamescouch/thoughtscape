@@ -76,7 +76,9 @@ void main() {
   result = vec4(max(0.0, water_stage(c0.x, c.x, gone.x, ratio, w)), water_stage(c0.y, c.y, gone.y, ratio, w), water_stage(c0.z, c.z, gone.z, ratio, w), c.w);
 }`;
 
-// The bed's drag. Then, where the surface is further than apart from the plain flow's, the plain flow again.
+// The bed's drag. Then back toward the plain flow: not at all where the surfaces are within half of apart, wholly where
+// they are apart or more, and ever harder between. Were it all at once, a square would drift off and snap back several
+// times a second, and the sun's glints would flash with it.
 const SETTLE = `
 uniform sampler2D now, plain;
 uniform float dt, drag, apart;
@@ -91,10 +93,12 @@ void main() {
   ivec2 i = ivec2(g - f + 0.5);
   vec4 p = texelFetch(plain, i, 0), q = texelFetch(plain, i + ivec2(1, 0), 0), r = texelFetch(plain, i + ivec2(0, 1), 0), s = texelFetch(plain, i + ivec2(1, 1), 0);
   float some, level = waterLevel(p, q, r, s, f, some), wet = some > 0.0 ? max(0.0, level - c.w) : 0.0;
-  if (abs(wet - c.x) > apart) {
+  float off = abs(wet - c.x), back = off >= apart ? 1.0 : smoothstep(0.5 * apart, apart, off);
+  if (back > 0.0) {
     vec4 m = waterBlend(p, q, r, s, f);
-    c.yz = m.x > water_dry && wet > water_dry ? m.yz / m.x * wet : vec2(0.0);
-    c.x = wet;
+    vec2 run = m.x > water_dry && wet > water_dry ? m.yz / m.x : vec2(0.0), own = c.x > water_dry ? c.yz / c.x : run;
+    c.x = mix(c.x, wet, back);
+    c.yz = mix(own, run, back) * c.x;
   }
   result = c;
 }`;
@@ -142,8 +146,8 @@ function groundSampler(ground, size, cells) {
 
 /**
  * A part, of phase water, that repeats flow, of makeFlow, on finer squares: its ground, its edges, what is added to it
- * and what strikes it. It starts from flow, again after a pause, and again at any square where the two surfaces are more
- * than 5 cm apart. before and after are its last two steps, as SHEET reads them. Add it to a world as visual.
+ * and what strikes it. It starts from flow, again after a pause, and is drawn back to it at any square where the two
+ * surfaces come near to 5 cm apart. before and after are its last two steps, as SHEET reads them. Add it to a world as visual.
  */
 export function makeFlowPicture(gpu, flow, { cells = 256 } = {}) {
   targetSize(cells, "a flow's picture");

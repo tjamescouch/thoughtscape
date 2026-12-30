@@ -22,6 +22,9 @@ const READ = `
 uniform highp sampler2D tsBefore, tsAfter, tsBed;
 uniform float tsBlend, tsCells, tsSize, tsBedCells, tsBedSize, tsTime, tsLevel, tsWaves, tsFine;
 uniform vec2 tsWind, tsHere;
+// How fast the water goes past the eye for the size of its ripples, and from 0 to 1 how much it rushes. From further off the ripples are too small to flash.
+float tsPassing(float speed, float dist) { return speed / tsFine * (1.0 - smoothstep(100.0, 200.0, dist / tsFine)); }
+float tsRush(float passing) { return smoothstep(0.4, 4.0, passing); }
 ${SHEET}
 vec4 tsCell(ivec2 p) { return mix(texelFetch(tsBefore, p, 0), texelFetch(tsAfter, p, 0), tsBlend); }
 ivec2 tsFind(vec2 xz, float size, float cells, out vec2 f) {
@@ -50,7 +53,7 @@ float tsWater(vec2 xz, out float wet, out vec2 flow) {
   return level;
 }
 vec2 tsSlopes(vec2 xz) {
-  float e = tsSize / tsCells, w; vec2 v;
+  float e = 2.5 * tsSize / tsCells, w; vec2 v;
   return vec2(tsWater(xz + vec2(e, 0.0), w, v) - tsWater(xz - vec2(e, 0.0), w, v), tsWater(xz + vec2(0.0, e), w, v) - tsWater(xz - vec2(0.0, e), w, v)) / (2.0 * e);
 }
 #else
@@ -127,6 +130,7 @@ vec3 tsNoise(vec2 p) {                                       // a value from 0 t
 }
 const mat2 R1 = mat2(0.8, -0.6, 0.6, 0.8), R2 = mat2(0.28, 0.96, -0.96, 0.28);
 vec3 tsTurned(mat2 r, vec2 p) { vec3 n = tsNoise(r * p); return vec3(n.x, n.yz * r); }
+vec4 tsEven(vec4 many) { return 1.0 - smoothstep(1.0, 3.0, many); }    // how much is left of a pattern of which so many pass in a second
 void main() {
   float bed = tsBedAt(tsAt.xz), deep = tsAt.y - bed;
   if (tsWet < 0.02 || deep < 0.002) discard;
@@ -145,11 +149,16 @@ void main() {
   float time = tsTime * tsMoves, one = fract(time / (${TURN}.0 * sqrt(tsFine))), mine = 1.0 - abs(2.0 * one - 1.0);
   vec2 breeze = 0.35 * sqrt(tsFine) * vec2(0.8, 0.6);        // and drift a little by themselves, or still water would look like glass
   vec2 p1 = (tsAt.xz - tsGone.xy - breeze * time) * k, p2 = (tsAt.xz - tsGone.zw - breeze * time) * k + vec2(37.0, 11.0);
-  float speed = length(tsFlow), quick = speed * inversesqrt(tsFine);
+  float speed = length(tsFlow), passing = tsPassing(speed, dist), quick = speed * inversesqrt(tsFine);
   vec2 q1 = p1 + vec2(0.6, -0.8) * time * 0.5 * sqrt(k), q2 = p2 + vec2(0.6, -0.8) * time * 0.5 * sqrt(k);
-  vec3 broad = mix(tsTurned(R1, p2 * 0.036) + 0.6 * tsTurned(R2, p2 * 0.082), tsTurned(R1, p1 * 0.036) + 0.6 * tsTurned(R2, p1 * 0.082), mine);
-  vec3 small = mix(tsTurned(R1, p2 * 0.14) + 0.55 * tsTurned(R2, q2 * 0.34), tsTurned(R1, p1 * 0.14) + 0.55 * tsTurned(R2, q1 * 0.34), mine);
+  // Ripples and foam of a size that the flow would carry past a place several times a second are evened out, as they blur to an eye: else they flicker.
+  vec4 ripple = vec4(1.0, 0.6, 1.0, 0.55) * tsEven(vec4(0.036, 0.082, 0.14, 0.34) * passing);
+  vec3 broad = mix(ripple.x * tsTurned(R1, p2 * 0.036) + ripple.y * tsTurned(R2, p2 * 0.082), ripple.x * tsTurned(R1, p1 * 0.036) + ripple.y * tsTurned(R2, p1 * 0.082), mine);
+  vec3 small = mix(ripple.z * tsTurned(R1, p2 * 0.14) + ripple.w * tsTurned(R2, q2 * 0.34), ripple.z * tsTurned(R1, p1 * 0.14) + ripple.w * tsTurned(R2, q1 * 0.34), mine);
   float calm = smoothstep(0.0, 1.6, shoreDeep), rough = (0.5 + 0.8 * smoothstep(0.1, 1.35, quick)) * calm;
+  // Water that rushes past close by is drawn with less contrast, or its foam, glints and light would flash as they pass.
+  float rush = tsRush(passing);
+  slope *= 1.0 - 0.6 * rush;
   slope += (broad.yz * 0.045 * (1.0 - smoothstep(4.0, 26.0, wide)) + small.yz * 0.085 * (1.0 - smoothstep(1.2, 7.0, wide))) * rough;
   vec3 n = normalize(vec3(-slope.x * 1.4, 1.0, -slope.y * 1.4));
   if (dot(n, look) < 0.0) n = normalize(n - 1.02 * dot(n, look) * look);
@@ -163,7 +172,7 @@ void main() {
   if (tsCaustics > 0.5) {
     float beat = sqrt(k) * time;
     float web = 1.0 - abs(tsNoise(seen * 0.28 + vec2(0.18, -0.13) * beat).x + tsNoise(R1 * seen * 0.31 + vec2(-0.15, 0.17) * beat).x - 1.0);
-    under += vec3(1.0, 0.93, 0.76) * pow(clamp(web, 0.0, 1.0), 9.0) * smoothstep(0.1, 1.2, shoreDeep) * (1.0 - smoothstep(4.0, 16.0, colourDeep)) * (1.0 - smoothstep(1.5, 6.0, wide)) * 0.42 * day;
+    under += vec3(1.0, 0.93, 0.76) * pow(clamp(web, 0.0, 1.0), 9.0) * smoothstep(0.1, 1.2, shoreDeep) * (1.0 - smoothstep(4.0, 16.0, colourDeep)) * (1.0 - smoothstep(1.5, 6.0, wide)) * 0.42 * day * (1.0 - 0.65 * rush);
   }
   vec3 body = mix(tsShallow, tsDeep, smoothstep(0.35, 20.0, colourDeep)), through = exp(-vec3(0.44, 0.135, 0.088) * min(path, 32.0));
   vec3 colour = under * through + body * (1.0 - through);
@@ -173,13 +182,12 @@ void main() {
   colour = mix(colour, sky, clamp(mirror * 0.9 * clear, 0.0, 0.78));
   if (tsGlints > 0.5) {
     float shine = max(0.0, dot(reflect(-tsSun, n), look));
-    colour += vec3(1.0, 0.9, 0.72) * (pow(shine, 220.0) * 1.1 + pow(shine, 40.0) * 0.10) * calm * smoothstep(0.0, 0.1, tsSun.y) / (1.0 + away * 0.0003);
+    colour += vec3(1.0, 0.9, 0.72) * (pow(shine, 220.0) * 1.1 + pow(shine, 40.0) * 0.10) * calm * (1.0 - 0.65 * rush) * smoothstep(0.0, 0.1, tsSun.y) / (1.0 + away * 0.0003);
   }
 
   float white = 0.0;
   if (tsFoams > 0.5) {
-    // Three sizes of lace. One that the flow would carry past a place several times a second is evened out, as it blurs to an eye: else it flickers.
-    vec3 size = vec3(0.13, 0.37, 0.95), sharp = vec3(0.55, 0.3, 0.15) * (1.0 - smoothstep(2.0, 6.0, size * k * speed));
+    vec3 size = vec3(0.13, 0.37, 0.95), sharp = vec3(0.55, 0.3, 0.15) * tsEven((size * passing).xyzz).xyz;
     float lace = 0.5 + dot(sharp, mix(vec3(tsNoise(R1 * p2 * size.x).x, tsNoise(R2 * p2 * size.y).x, tsNoise(R1 * p2 * size.z).x), vec3(tsNoise(R1 * p1 * size.x).x, tsNoise(R2 * p1 * size.y).x, tsNoise(R1 * p1 * size.z).x), mine) - 0.5);
     lace = mix(lace, 0.5, smoothstep(2.0, 8.0, wide));
     float soft = max(fwidth(lace), 0.03);
@@ -193,6 +201,7 @@ void main() {
     #else
       white = max(white, smoothstep(0.95, 1.75, tsAt.y - tsLevel) * smoothstep(0.42 - soft, 0.62 + soft, lace) * 0.6);
     #endif
+    white *= 1.0 - 0.2 * rush;
     colour = mix(colour, vec3(0.93, 0.97, 0.99), white);
   }
   float shaded = texture2D(tsCover, tsAt.xz / tsCoverSize + 0.5).r;
@@ -206,7 +215,7 @@ void main() {
 const RIBBON_VERTEX = `
 attribute vec3 tsPart;                                        // which point of which ribbon, and which side of it
 uniform highp sampler2D tsTrails, tsOldTrails;                // x, z, how near to the head from 0 to 1, and how bright
-varying float tsShow, tsSpeed;
+varying float tsShow, tsSpeed, tsPlainer;
 varying vec2 tsOn;
 ${READ}
 vec4 tsPoint(int i, int n) { return mix(texelFetch(tsOldTrails, ivec2(i, n), 0), texelFetch(tsTrails, ivec2(i, n), 0), tsBlend); }
@@ -216,6 +225,7 @@ void main() {
   vec2 way = tsPoint(min(i + 1, ${POINTS - 1}), n).xy - tsPoint(max(i - 1, 0), n).xy, flow;
   float wet, level = tsWater(p.xy, wet, flow);
   tsSpeed = length(flow) * inversesqrt(tsFine);
+  tsPlainer = 1.0 - 0.6 * tsRush(tsPassing(length(flow), distance(cameraPosition, vec3(p.x, level, p.y))));
   tsShow = p.w * wet;
   tsOn = vec2(p.z, tsPart.z);
   vec4 place = viewMatrix * vec4(p.x, level + 0.01 + 0.1 * tsFine, p.y, 1.0);
@@ -226,11 +236,11 @@ void main() {
   gl_Position = projectionMatrix * place;
 }`;
 const RIBBON_FRAGMENT = `
-varying float tsShow, tsSpeed;
+varying float tsShow, tsSpeed, tsPlainer;
 varying vec2 tsOn;
 uniform vec3 tsSun;
 void main() {
-  float a = tsShow * pow(tsOn.x, 1.35) * smoothstep(1.0, 0.88, tsOn.x) * (1.0 - tsOn.y * tsOn.y) * 0.6 * mix(0.2, 1.0, smoothstep(-0.08, 0.3, tsSun.y));
+  float a = tsShow * pow(tsOn.x, 1.35) * smoothstep(1.0, 0.88, tsOn.x) * (1.0 - tsOn.y * tsOn.y) * 0.6 * tsPlainer * mix(0.2, 1.0, smoothstep(-0.08, 0.3, tsSun.y));
   if (a < 0.01) discard;
   gl_FragColor = vec4(mix(vec3(0.36, 0.82, 0.96), vec3(0.92, 0.99, 1.0), smoothstep(0.2, 1.25, tsSpeed)), a);
 }`;

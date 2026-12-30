@@ -152,12 +152,13 @@ describe("the water, on the card and drawn", { skip: noChrome }, () => {
   test("the foam's pattern is carried by the water, and does not jump when the flow turns", async (t) => {
     const p = await page(t);
     const seen = await p.run(() => {
-      const water = stream({ depth: 0.06, u: 0.6 }), view = makeWaterView(stage, water, { biome: biome("beach") }), n = 200, out = {};
+      const water = stream({ depth: 0.5, u: 0.25 }), view = makeWaterView(stage, water, { biome: biome("beach") }), n = 200, out = {};
       for (const effect of ["ribbons", "caustics", "glints"]) view.setEffect(effect, false);
       let step = 0;
       const run = (steps) => { for (let i = 0; i < steps; i++, step++) view.step(step * dt, dt); return above(view, step * dt); };
       const foam = (steps) => { const all = run(steps); view.setEffect("foam", false); const bare = above(view, step * dt); view.setEffect("foam", true); return all.map((v, k) => v - bare[k]); };   // without the sand, which lies still
-      const first = foam(200), later = foam(10);                                       // in which it goes 0.1 m, 2.5 of the photo's points
+      run(150); water.spots.push({ x: 0, z: 0, radius: 12 });
+      const first = foam(30), later = foam(24);                                       // in which it goes 0.1 m, 2.5 of the photo's points
       const off = (by) => { let sum = 0, all = 0; for (let j = 0; j < n; j++) for (let i = 10; i < n - 10; i++) { sum += Math.abs(later[j * n + i] - first[j * n + i - by]); all++; } return sum / all; };
       out.shifts = Array.from({ length: 17 }, (_, i) => [i - 8, off(i - 8)]);
       out.usual = 0; out.turned = 0;
@@ -393,6 +394,29 @@ describe("the water, on the card and drawn", { skip: noChrome }, () => {
     assert.match(seen.picture, /makeFlowPicture/);
     assert.match(seen.cells, /256 or 512/);
     assert.deepEqual(p.problems, []);
+  });
+
+  test("seen from near, the shore does not flash more than twice in a second, and less with reduced motion", async (t) => {
+    for (const calm of [false, true]) {
+      const p = await browser.open({ width: 640, height: 400, calm });               // half the size, so squares and areas are too
+      t.after(() => p.close());
+      const origin = await p.run(() => location.origin);
+      await p.call("Page.navigate", { url: `${origin}/examples/shore-water/index.html` });
+      for (let i = 0; i < 120 && !(await p.run(() => window.world?.t > 0)); i++) await sleep(250);
+      const seen = await p.run(async () => {
+        const { filmFlashes } = await import("/engine/test/flashes.mjs"), { camera, controls, renderer, scene, gl } = stage;
+        stage.frame(null);
+        while (world.t < 4) world.advance(1 / 60);
+        const film = (from, to) => {
+          camera.position.set(...from); controls.target.set(...to); controls.update();
+          return filmFlashes(gl, (dt) => { world.advance(dt); world.draw({ camera }); renderer.render(scene, camera); }, { seconds: 2.5, block: 8, notice: 256 });
+        };
+        return [film([-3, 2, 3], [-3.5, 0, -1]), film([2, 1.7, 4], [-3, 0, 0])];
+      });
+      t.diagnostic(`${calm ? "calm" : "usual"} ${JSON.stringify(seen)}`);
+      for (const { rate, red } of seen) assert.ok(rate <= (calm ? 1 : 2) && red === 0, JSON.stringify(seen));
+      assert.deepEqual(p.problems, []);
+    }
   });
 
   test("the page: a tide over a mound, by keyboard, on a phone and with reduced motion, with a clean console", async (t) => {
