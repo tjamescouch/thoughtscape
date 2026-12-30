@@ -249,13 +249,15 @@ describe("the ground, drawn", { skip: noChrome }, () => {
       const from = await p.run(() => location.origin);
       await p.call("Page.navigate", { url: `${from}/examples/island-terrain/index.html` });
       const until = async (f, what) => { for (let i = 0; i < 600; i++) { if (await p.run(f).catch(() => false)) return; await sleep(100); } assert.fail(`${what} never came; ${p.problems}`); };
-      await until(() => window.ground?.craters().length > 0, "a crater");
+      await until(() => window.view, "the island");
+      // craters come by the world's time, which a machine with no card is slow to reach, so it is moved on from here
+      assert.ok(await p.run(() => { while (world.t < 3.1) world.advance(1 / 12); return ground.craters().length > 0; }), "a crater comes within 3.1 s");
       const shows = await p.run(() => ({ text: document.body.innerText.trim(), wide: document.documentElement.scrollWidth <= innerWidth, buttons: [...document.querySelectorAll("button")].filter((b) => b.checkVisibility()).length }));
       assert.match(shows.text, /^\S*\s*Settings$/);
       assert.deepEqual([shows.wide, shows.buttons], [true, 1]);
       const place = await p.run(() => stage.camera.position.toArray());
-      await p.down("w", "KeyW"); await until(() => (window.held = (window.held ?? 0) + 1) > 5, "a while"); await p.up("w", "KeyW");
-      assert.notDeepEqual(await p.run(() => stage.camera.position.toArray()), place);
+      await p.run((from) => { window.from = from; }, place);
+      await p.down("w", "KeyW"); await until(() => stage.camera.position.toArray().some((v, i) => Math.abs(v - from[i]) > 0.01), "flight"); await p.up("w", "KeyW");
       await p.press("Tab"); await p.press("Enter");
       assert.equal(await p.run(() => document.activeElement.closest("label").textContent), "finer mesh");
       await p.press(" ", "Space");
