@@ -217,7 +217,7 @@ describe("the water, on the card and drawn", { skip: noChrome }, () => {
     t.diagnostic(`worst ${Math.max(...seen.map((s) => s.worst))} m`);
     t.diagnostic(JSON.stringify(seen));
     for (const { worst, least, wet, plain } of seen) {
-      assert.ok(worst < 0.0501, `${worst} m apart`);
+      assert.ok(worst < 0.045, `${worst} m apart: it should ease back before it is 5 cm off, not drift there and snap back, which flashes`);
       assert.ok(least >= 0);
       assert.ok(Math.abs(wet - plain) < 0.03, `${wet} of it is wet, and ${plain} of the plain flow`);
     }
