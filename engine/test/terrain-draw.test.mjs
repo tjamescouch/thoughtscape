@@ -133,7 +133,7 @@ describe("the ground, drawn", { skip: noChrome }, () => {
     for (const worst of Object.values(seen)) assert.ok(worst < 0.01, JSON.stringify(seen));
   });
 
-  test("ground that changes in every step still gets its finest mesh, and each mesh is true when it takes over", async (t) => {
+  test("ground cratered or dug in every step still gets its finest mesh, and each mesh is true when it takes over", async (t) => {
     const p = await withGround(t);
     const seen = await p.run(() => {
       const out = {};
@@ -151,11 +151,44 @@ describe("the ground, drawn", { skip: noChrome }, () => {
       run("a crater a step", island, (i) => { ids.push(island.addCrater((i * 379) % 1600 - 800, (i * 233) % 1400 - 700, 34, 15.3)); if (ids.length > 8) island.removeCrater(ids.shift()); });
       const sand = makeEditableGround({ size: 12, cells: 300 });
       run("digging", sand, (i) => { sand.dig(i % 2 ? 5 : -5, (i * 0.37) % 10 - 5, 0.8, 0.05); sand.pile(i % 2 ? -5 : 5, (i * 0.61) % 10 - 5, 0.8, 0.05); });
-      const swell = { version: 0, height: (x, z) => 20 + swell.version % 7 + x * 0.01, gradX: () => 0.01, gradZ: () => 0 };      // all of it, and it does not say where
-      run("all of it", swell, () => { swell.version++; });
       return out;
     });
     for (const at of Object.values(seen)) for (const { worst } of Object.values(at)) assert.ok(worst < 0.01, JSON.stringify(seen));
+  });
+
+  test("a step stays short whatever changes: ground that changes all over in every step keeps its mesh until it rests", async (t) => {
+    const p = await withGround(t);
+    const seen = await p.run(() => {
+      const out = {};
+      const run = (name, from, change) => {
+        const island = makeIsland({ seed: 31337 });
+        let asked = 0, most = 0;
+        const ground = Object.create(island, { height: { value: (x, z) => { asked++; return island.height(x, z); } } });
+        const view = make(ground);
+        view.setEffect("plants", false);                      // they ask for heights of their own
+        const step = () => { asked = 0; view.step(0, 1 / 60); most = Math.max(most, asked); };
+        while (view.side < from) step();
+        for (let i = 0; i < 300; i++) { change(island, i); step(); }
+        const then = { side: view.side, worst: misses(view, island).worst };
+        for (let i = 0; i < 500; i++) step();
+        out[name] = { from, most, then, rested: { side: view.side, worst: misses(view, island).worst } };
+        view.dispose();
+      };
+      let id;
+      const all = (island, i) => { if (i % 2) island.removeCrater(id); else id = island.addCrater(0, 0, 1500, 80); };
+      for (const from of [65, 129]) run(`all of it, from ${from}`, from, all);
+      run("many edits a step", 65, (island) => { for (let i = 0; i < 20; i++) island.removeCrater(island.addCrater(i * 60 - 600, 0, 10, 3)); });
+      run("33 craters at once", 257, (island, i) => { if (i === 200) for (let c = 0; c < 33; c++) island.addCrater(c * 40 - 640, (c * 233) % 900 - 450, 20, 6); });
+      return out;
+    });
+    for (const [name, { from, most, then, rested }] of Object.entries(seen)) {
+      const what = `${name}: ${JSON.stringify(seen[name])}`;
+      assert.ok(most <= 65 * 65 + 2 * 385, what);              // the count, each mesh to a whole row
+      if (name !== "33 craters at once") assert.equal(then.side, from, what);
+      if (from === 65) assert.ok(then.worst < 0.01, what);
+      assert.equal(rested.side, 385, what);
+      assert.ok(rested.worst < 0.01, what);
+    }
   });
 
   test("a change in the ground reaches the surface between the points too: as if drawn afresh", async (t) => {

@@ -8,7 +8,7 @@ import { DAYLIGHT } from "./world.mjs";
 
 const RUNGS = [65, 129, 257, 385];                          // mesh points a side, coarsest first
 const POINTS = 770;                                          // mesh points worked out in a step: a count, never a time
-const CHANGED = 4096, SAND = 129 * 129;                      // the same where the ground has changed, and for loose sand, which is quick to look up
+const CHANGED = 65 * 65, SAND = 129 * 129;                   // the most in a step where the ground has changed, and for loose sand, which is quick to look up
 const TILE = 16;                                             // mesh squares a side of one drawn tile
 const SHADOWS = 1024;                                        // cells a side of the map that shadows are walked over
 const COVER = 128, COVER_ROWS = 8;                           // the map of water and cloud shade, and its rows read in a step
@@ -203,18 +203,21 @@ export function makeTerrainView(stage, ground, { biome, sun, shade, water } = {}
   function makeMesh(side) {
     const along = Float64Array.from({ length: side }, (_, i) => { const u = i * 2 / (side - 1) - 1; return half * (even * u + (1 - even) * u * u * u); });
     const data = new Float32Array(side * side * 4), texture = new THREE.DataTexture(data, side, side, THREE.RGBAFormat, THREE.FloatType);
-    // of each row, the first and last point that must be worked out
-    const from = new Int32Array(side).fill(0), to = new Int32Array(side).fill(side - 1), done = new Uint8Array(side);
-    let row = 0, never = side, highest = -Infinity, lowest = Infinity;
+    // which points must be worked out, and how many that is in each row and in all
+    const due = new Uint8Array(side * side).fill(1), owed = new Int32Array(side).fill(side), done = new Uint8Array(side);
+    let left = side * side, row = 0, never = side, highest = -Infinity, lowest = Infinity;
 
     function work(j) {
-      for (let i = from[j]; i <= to[j]; i++) {
+      for (let i = 0; i < side; i++) {
+        if (!due[j * side + i]) continue;
+        due[j * side + i] = 0;
         const k = (j * side + i) * 4, h = ground.height(along[i], along[j]);
         data[k] = h; data[k + 1] = ground.gradX(along[i], along[j]); data[k + 2] = ground.gradZ(along[i], along[j]);
         if (h > highest) highest = h;
         if (h < lowest) lowest = h;
       }
-      from[j] = side; to[j] = -1;
+      left -= owed[j];
+      owed[j] = 0;
       if (!done[j]) { done[j] = 1; never--; }
     }
     /** How the slope along x changes along z, from the rows on either side. */
@@ -225,20 +228,25 @@ export function makeTerrainView(stage, ground, { biome, sun, shade, water } = {}
     return {
       side, texture,
       get whole() { return never === 0; },
+      /** Points still to be worked out. */
+      get left() { return left; },
       get highest() { return highest; },
       get lowest() { return lowest; },
       stale([x0, z0, x1, z1]) {
         const first = along.findIndex((v) => v >= x0), last = along.findLastIndex((v) => v <= x1);
         if (first < 0 || last < first) return;
-        for (let j = 0; j < side; j++) if (along[j] >= z0 && along[j] <= z1) { from[j] = Math.min(from[j], first); to[j] = Math.max(to[j], last); }
+        for (let j = 0; j < side; j++) {
+          if (along[j] < z0 || along[j] > z1) continue;
+          for (let k = j * side + first; k <= j * side + last; k++) if (!due[k]) { due[k] = 1; owed[j]++; left++; }
+        }
       },
       /** Work out rows until count points are spent, at least one row. Gives the points spent. */
       build(count) {
         const was = never, rows = [];
         let spent = 0;
         for (let looked = 0; looked < side && spent < count; looked++, row = (row + 1) % side) {
-          if (to[row] < from[row]) continue;
-          spent += to[row] - from[row] + 1;
+          if (!owed[row]) continue;
+          spent += owed[row];
           work(row);
           rows.push(row);
         }
@@ -315,7 +323,6 @@ export function makeTerrainView(stage, ground, { biome, sun, shade, water } = {}
   group.add(surface);
 
   let mesh = null, next = null;                               // the one drawn, and a finer one being worked out
-  let catchUp = 0;                                            // points the finer one may spend in a step on what changed meanwhile
   let high = null, highStale = true;                          // the map for shadows, and whether it must be drawn again
   let seenTiles = "";
   function show(m) {
@@ -464,17 +471,15 @@ export function makeTerrainView(stage, ground, { biome, sun, shade, water } = {}
       follow();
       const spent = mesh.build(changed);
       if (spent) highStale = true;
-      if (!next && effects.refine && mesh.side < top) { next = makeMesh(RUNGS[RUNGS.indexOf(mesh.side) + 1]); catchUp = changed; }
+      if (!next && effects.refine && mesh.side < top) next = makeMesh(RUNGS[RUNGS.indexOf(mesh.side) + 1]);
       if (next) {
-        next.build(Math.max(1, POINTS - spent));
-        if (next.whole) {
-          // whole, but the ground may have changed since a row was worked out. It is shown only once nothing is left to do,
-          // and may do a little more after each step it falls short, so that ground that never stops changing cannot put it off for ever
-          if (next.build(catchUp) < catchUp) {
-            const m = next;
-            next = null;
-            show(m);
-          } else catchUp += changed / 4;
+        // Once whole it has only to catch up with what changed meanwhile, in what the drawn mesh leaves of the step. It is
+        // shown when nothing is left to do: if the ground changes too much in every step for that, when the changes ease.
+        next.build(Math.max(1, (next.whole ? changed : POINTS) - spent));
+        if (next.whole && !next.left) {
+          const m = next;
+          next = null;
+          show(m);
         }
       }
       if (effects.plants) plants.grow();
