@@ -99,26 +99,24 @@ export function createStage(canvas) {
   function endMelt() {
     if (!melting) return;
     scene.remove(melting.sheet);
-    melting.sheet.geometry.dispose(); melting.sheet.material.dispose(); melting.target.dispose();
+    melting.sheet.geometry.dispose(); melting.sheet.material.dispose(); melting.was.dispose();
     melting = null;
   }
   function cut(seconds) {
     if (lost || renderer.xr.isPresenting) return;
-    const { x, y } = renderer.getDrawingBufferSize(new THREE.Vector2()), was = renderer.getRenderTarget();
-    const target = new THREE.WebGLRenderTarget(x, y, { type: THREE.HalfFloatType, samples: 4 });
-    renderer.setRenderTarget(target);
-    renderer.render(scene, camera);                        // with what is left of the picture before it, if that still melts
-    renderer.setRenderTarget(was);
+    renderer.render(scene, camera);                        // the last picture again, as the canvas no longer has it; with what is left of one that still melts
+    const { x, y } = renderer.getDrawingBufferSize(new THREE.Vector2()), was = new THREE.FramebufferTexture(x, y);
+    renderer.copyFramebufferToTexture(new THREE.Vector2(), was);
     endMelt();
     const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-      uniforms: { was: { value: target.texture }, much: { value: 1 } }, transparent: true, depthTest: false, depthWrite: false,
+      uniforms: { was: { value: was }, much: { value: 1 } }, transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
       vertexShader: "varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
-      fragmentShader: "uniform sampler2D was; uniform float much; varying vec2 at;\nvoid main() {\n gl_FragColor = vec4(texture2D(was, at).rgb, much);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}",
+      fragmentShader: "uniform sampler2D was; uniform float much; varying vec2 at; void main() { gl_FragColor = vec4(texture2D(was, at).rgb, much); }",
     }));
     sheet.frustumCulled = false;
     sheet.renderOrder = Infinity;
     scene.add(sheet);
-    melting = { target, sheet, seconds, gone: 0 };
+    melting = { was, sheet, seconds, gone: 0 };
   }
   function melt(seconds) {
     if (!melting) return;

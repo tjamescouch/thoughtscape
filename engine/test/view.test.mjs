@@ -94,13 +94,13 @@ describe("the cameras", () => {
     for (let i = 1; i < cuts.length; i++) assert.ok(cuts[i] - cuts[i - 1] > 1, `cuts ${cuts[i] - cuts[i - 1]} s apart`);
   });
 
-  test("with less motion nothing shakes, a camera stands still and turns slowly, and cuts are seldom", () => {
+  test("with less motion nothing shakes, a camera stands still between cuts, and those are seldom", () => {
     calmly();
     const shake = (out) => { out[0] = out[1] = out[2] = 1; return out; };
     for (const [which, target] of [["follow", car], ["chase", car], ["chase", shell], ["drone", car], ["side", car], ["director", [car, shell, { at: [0, 8, 0], size: 12 }]]]) {
       const { shots } = film({ ground: town, shake }, { seconds: 60, before: (c) => c.mode(which, target) }), { turn, speed } = restless(shots);
       assert.ok(speed < 1e-6, `${which} moves at ${speed} m/s`);
-      assert.ok(turn < 0.25, `${which} turns ${turn} radians a second`);
+      assert.ok(turn < 1e-5, `${which} turns ${turn} radians a second`);
       const cuts = shots.filter((s) => s.cut).length;
       assert.ok(cuts <= 20, `${which} cuts ${cuts} times in a minute`);
     }

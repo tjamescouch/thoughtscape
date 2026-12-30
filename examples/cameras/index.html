@@ -86,8 +86,8 @@ for (const [x, z] of [[1.2, 0.95], [1.2, -0.95], [-1.2, 0.95], [-1.2, -0.95]]) {
 stage.scene.add(drone, cart);
 
 // ---- where they are at a time: the drone round and over the blocks, the cart round them on the ground ----
-const flown = (t, out = []) => { const a = 0.16 * t, r = 74 + 10 * Math.sin(0.11 * t); out[0] = home[0] + r * Math.cos(a); out[2] = home[1] + r * Math.sin(a); out[1] = Math.max(best, island.height(...home)) + 24 + 6 * Math.sin(0.23 * t); return out; };
-const driven = (t, out = []) => { const a = -0.1 * t; out[0] = home[0] + 62 * Math.cos(a); out[2] = home[1] + 55 * Math.sin(a); out[1] = Math.max(island.height(out[0], out[2]), 0.2) + 0.1; return out; };
+const flown = (t, out = []) => { const a = 0.09 * t, r = 74 + 10 * Math.sin(0.11 * t); out[0] = home[0] + r * Math.cos(a); out[2] = home[1] + r * Math.sin(a); out[1] = Math.max(best, island.height(...home)) + 34 + 6 * Math.sin(0.13 * t); return out; };
+const driven = (t, out = []) => { const a = -0.07 * t; out[0] = home[0] + 62 * Math.cos(a); out[2] = home[1] + 55 * Math.sin(a); out[1] = Math.max(island.height(out[0], out[2]), 0.2) + 0.1; return out; };
 const from = new THREE.Vector3(), to = new THREE.Vector3();
 world.add("things", {
   phase: "flight",
@@ -111,17 +111,20 @@ const film = (which) => cameras.mode(which, TARGETS[which]);
 stage.camera.position.set(middle[0] + 90, middle[1] + 50, middle[2] + 130);
 stage.controls.target.set(...middle);
 film(Object.hasOwn(TARGETS, asked.get("camera")) ? asked.get("camera") : "director");
+const governor = makeGovernor(world, ["clouds"]);
+let cloudy = true;
+const settings = () => createSettingsPanel([
+  { group: "Camera", name: "a director films", on: cameras.name === "director", change: (on) => film(on ? "director" : "orbit") },
+  { group: "Sky", name: "clouds", on: cloudy, change: (on) => world.set("clouds", cloudy = on) },
+]);
+let panel = settings();
 addEventListener("keydown", (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.target.closest?.("[role=dialog]")) return;
   const which = Object.keys(TARGETS)[Number(e.key) - 1];
-  if (which) film(which);
+  if (!which) return;
+  film(which);
+  panel.dispose(); panel = settings();                     // so that it says what is so
 });
-
-const governor = makeGovernor(world, ["clouds"]);
-createSettingsPanel([
-  { group: "Camera", name: "a director films", on: cameras.name === "director", change: (on) => film(on ? "director" : "orbit") },
-  { group: "Sky", name: "clouds", on: true, change: (on) => world.set("clouds", on) },
-]);
 
 world.advance(world.dt);
 stage.frame((seconds) => {

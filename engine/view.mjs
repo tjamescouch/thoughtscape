@@ -6,7 +6,7 @@ const CLEAR = 1.45;              // m from the ground and the water that a camer
 const EYE = 1.6;                 // m, the eyes of somebody who stands
 const CUT = 0.7;                 // seconds in which one picture melts into the next
 const REST = 1.1;                // seconds from one cut to the next, at least: a cut is half a flash
-const LOOK = 1;                  // the most radians a camera that goes with something turns in a second; with less motion, a sixth
+const LOOK = 1;                  // the most radians a second that a camera that goes with something turns, and 0.4 of that up and down
 const WEIGHT = 0.05;             // of what is left of a drag, how much goes by in a sixtieth of a second
 const STEEP = 1.3;               // radians up or down that a camera looks, at most: beyond it the picture spins
 const KEYS = /^(Key[WASDEQC]|Arrow(Up|Down|Left|Right))$/;
@@ -122,8 +122,8 @@ export function makeCameras(stage, { ground, water, wind, random = makeRandom(1)
         const { p } = s, flat = Math.hypot(s.v[0], s.v[2]), climb = s.speed > 0.5 ? clamp(Math.atan2(s.v[1], flat), -STEEP + 0.2, STEEP - 0.2) : up;
         const first = way === null;
         if (first || s.jumped) { way = s.bearing; up = climb; arm = 1; }
-        way += clamp(turnTo(way, s.bearing) * ease(dt, 0.3), -LOOK * dt, LOOK * dt);
-        up += clamp((climb - up) * ease(dt, 0.3), -LOOK * dt, LOOK * dt);
+        way += clamp(turnTo(way, s.bearing) * ease(dt, 0.4), -LOOK * dt, LOOK * dt);
+        up += clamp((climb - up) * ease(dt, 1), -0.4 * LOOK * dt, 0.4 * LOOK * dt);   // slower, or every bump rocks the picture
         const d = direction(way, up), back = d.map((v) => -(4 + 3 * s.size) * v);
         back[1] += 0.6 + 0.9 * s.size;
         let free = 1;                                      // of the way back, how much is clear of walls
@@ -195,30 +195,24 @@ export function makeCameras(stage, { ground, water, wind, random = makeRandom(1)
       } };
     },
 
-    /** For whoever asked for less motion: it stands still and turns its head slowly, and cuts to a new place when it must. */
+    /** For whoever asked for less motion: it stands still while what it films goes by, and cuts to another place when that is gone. */
     stand(s) {
-      let from = null, way = 0, up = 0, long = 1, lost = 0;
+      let from = null, aim, lost = 0;
       return { fov: 44, step(t, dt, out) {
         s.look(t, dt);
-        const to = (p) => p.map((v, k) => v - from[k]);
         if (from) {
-          const d = to(s.p), a = Math.atan2(d[2], d[0]), e = Math.atan2(d[1], Math.hypot(d[0], d[2])), most = LOOK / 6 * dt;
-          way += clamp(turnTo(way, a) * ease(dt, 0.5), -most, most);
-          up += clamp((e - up) * ease(dt, 0.5), -most, most);
-          const off = Math.hypot(turnTo(way, a) * Math.cos(e), e - up), now = Math.hypot(...d);
-          lost = off > 0.3 || now > 3 * long || !inSight(top, from, s.p, 1.2 * s.size) ? lost + dt : 0;
+          const way = (p) => p.map((v, k) => v - from[k]), a = way(aim), b = way(s.p), off = Math.acos(Math.min(1, a.reduce((sum, v, k) => sum + v * b[k], 0) / Math.hypot(...a) / Math.hypot(...b)));
+          lost = off > 0.42 || Math.hypot(...b) > 3 * Math.hypot(...a) || !inSight(top, from, s.p, 1.2 * s.size) ? lost + dt : 0;
         }
-        const started = from, cut = !from || s.jumped || (lost > 0.5 && t > quiet + 2);
+        const started = from, cut = !from || s.jumped || (lost > 0.3 && t > quiet + 2);
         if (cut) {
-          // off to the side of where it will be, and far enough that it goes by slowly
-          const ahead = s.p.map((v, k) => v + 2 * s.v[k]);
-          ahead[1] = Math.max(ahead[1], top(ahead[0], ahead[2]));
-          from = beside(ahead, s.size, Math.max(near(s), Math.min(600, 4 * s.speed)), s.bearing + Math.PI / 2);
-          const d = to(s.p);
-          way = Math.atan2(d[2], d[0]); up = Math.atan2(d[1], Math.hypot(d[0], d[2])); long = Math.hypot(...d); lost = 0;
+          // off to the side of where it will be in 2 seconds, and far enough that it takes a while to go by
+          aim = s.p.map((v, k) => v + 2 * s.v[k]);
+          aim[1] = Math.max(aim[1], top(aim[0], aim[2]));
+          from = beside(aim, s.size, Math.max(near(s), Math.min(900, 6 * s.speed)), s.bearing + Math.PI / 2);
+          lost = 0;
         }
-        const d = direction(way, clamp(up, -STEEP, STEEP));
-        for (let k = 0; k < 3; k++) { out[k] = from[k]; out[k + 3] = from[k] + long * d[k]; }
+        for (let k = 0; k < 3; k++) { out[k] = from[k]; out[k + 3] = aim[k]; }
         return cut && Boolean(started);
       } };
     },
