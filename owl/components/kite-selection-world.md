@@ -16,7 +16,7 @@ the question it exists to answer: can changing one english word change the maths
 - switch what the kite wants between strongest wind (`want = +1`, climbing into `~10 m/s` windward ridge lift) and calmest wind (`want = -1`, dropping into `~5 m/s` leeward shelter) with one keypress (`S`) or button click
 - trail the kite smoothly toward its chosen `@` target at no more than its `11 m/s` flight speed within the limits below
 - walk the player hand across the hill (`Arrow` keys, `22 m/s` along each axis, stopping at the edges of the field) and let out or reel in the string (`[` and `]`, `22 m/s`), pulling the kite along when tether tension demands it
-- render the `3`D hill, `3`D wind streamers (air following the wind's direction at `3.4` times its speed, brighter where it is faster), grass that all leans with the wind `1 m` above the hand's footing, the cloud field, backlit `225`-point rippling cloth sail, drag-arc camera guides (allowing views from anywhere at least `0.6 m` above the hill, including underneath the sail, with the wheel zooming between `6 m` and `340 m`), and a live plain-English sentence restating what the kite is doing
+- render the `3`D hill, `3`D wind streamers (air following the wind's direction at `3.4` times its speed, brighter where it is faster), grass that all leans with the wind `1 m` above the hand (`2.7 m` above the ground), the cloud field, backlit `225`-point rippling cloth sail, drag-arc camera guides (allowing views from anywhere at least `0.6 m` above the hill, including underneath the sail, with the wheel zooming between `6 m` and `340 m`), and a live plain-English sentence restating what the kite is doing
 
 ## interfaces
 
