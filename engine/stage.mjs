@@ -56,7 +56,7 @@ export function createStage(canvas) {
       move.addScaledVector(ahead, f).addScaledVector(right, r).addScaledVector(camera.up, u);
     }
     if (move.lengthSq() < 1e-9) return;                    // two keys that cancel
-    const speed = (3 + 0.6 * camera.position.distanceTo(controls.target)) * (fast ? 2.4 : 1);   // m/s, quicker from afar
+    const speed = (3 + 0.6 * camera.position.distanceTo(controls.target)) * (fast ? 2.4 : 1) * Math.min(1, camera.fov / 38);   // m/s, quicker from afar and slower through binoculars
     move.setLength(speed * Math.min(seconds, 0.1));
     camera.position.add(move);
     controls.target.add(move);
@@ -65,10 +65,11 @@ export function createStage(canvas) {
 
   // ---- soft shadows and sharper pixels, for whoever has a card to spare ----
   const effects = { softShadows: false, sharp: false }, SHADOW = 2048;
-  const sunWas = new THREE.Vector3(), aimWas = new THREE.Vector3(), way = new THREE.Vector3(), aside = new THREE.Vector3(), over = new THREE.Vector3();
+  const sunWas = new THREE.Vector3(), aimWas = new THREE.Vector3(), way = new THREE.Vector3(), aside = new THREE.Vector3(), over = new THREE.Vector3(), at = new THREE.Vector3();
   let reach = 0;
   function setEffect(name, is) {
     if (!Object.hasOwn(effects, name)) throw new Error(`the stage has no effect called ${name}; it has ${Object.keys(effects).join(", ")}`);
+    const was = effects[name];
     effects[name] = Boolean(is);
     if (name === "sharp") sized = false;
     else {
@@ -78,6 +79,7 @@ export function createStage(canvas) {
       if (effects.softShadows) sunLight.shadow.mapSize.set(SHADOW, SHADOW);
       else { sunLight.shadow.map?.dispose(); sunLight.shadow.map = null; }
     }
+    return was;
   }
   /** Draw the scene, with the light moved to where its shadows are looked at and put back afterwards. */
   function render() {
@@ -87,8 +89,8 @@ export function createStage(canvas) {
     // around what is looked at, or a little ahead when that is close by. The size goes in doublings, so it seldom changes
     const far = camera.position.distanceTo(controls.target), want = Math.min(Math.max(1.2 * far, 80), 640);
     if (want > reach || want < 0.4 * reach) reach = 80 * 2 ** Math.ceil(Math.log2(want / 80) - 1e-9);
-    camera.getWorldDirection(over);
-    const at = over.multiplyScalar(Math.max(far, 0.6 * reach)).add(camera.position), pixel = 2 * reach / SHADOW;
+    camera.getWorldDirection(at).multiplyScalar(Math.max(far, 0.6 * reach)).add(camera.position);
+    const pixel = 2 * reach / SHADOW;
     // by whole pixels of the shadow's own picture, or its edges would crawl as the camera moves
     aside.crossVectors(sunLight.up, way).normalize(); over.crossVectors(way, aside);
     const a = at.dot(aside), b = at.dot(over), c = at.dot(way);
@@ -193,7 +195,7 @@ export function createStage(canvas) {
 
     /**
      * Turn on or off, both off at first: softShadows, that of every mesh with castShadow on every one with receiveShadow, up
-     * to 80 to 640 m round what is looked at; and sharp, half as many pixels again each way, 3 to a page's own at most.
+     * to 80 to 640 m round what is looked at; and sharp, half as many pixels again each way, 3 to a page's own at most. Gives what it was.
      */
     setEffect,
 

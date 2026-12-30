@@ -301,8 +301,8 @@ export function makeCameras(stage, { ground, water, wind, random = makeRandom(1)
   };
   function turnHead(dt) {
     const is = (code) => Number(held.has(code));
-    head.toTurn += (is("ArrowRight") - is("ArrowLeft")) * LOOK * dt;
-    head.toUp = clamp(head.toUp + (is("KeyE") - is("KeyQ")) * 0.7 * dt, -STEEP, STEEP);
+    head.toTurn += (is("ArrowRight") - is("ArrowLeft")) * LOOK * dt / power;
+    head.toUp = clamp(head.toUp + (is("KeyE") - is("KeyQ")) * 0.7 * dt / power, -STEEP, STEEP);
     const k = less.matches ? 1 : ease(dt, 0.06);
     head.turn += (head.toTurn - head.turn) * k;
     head.up += (head.toUp - head.up) * k;
@@ -317,13 +317,14 @@ export function makeCameras(stage, { ground, water, wind, random = makeRandom(1)
   const now = [0, 0, 0, 0, 0, 0], before = [], after = [], shaken = [0, 0, 0];     // where the camera is and what it looks at, unshaken
   const place = () => [camera.position, controls.target].forEach((v, i) => { now[i * 3] = v.x; now[i * 3 + 1] = v.y; now[i * 3 + 2] = v.z; });
   let name = "orbit", wanted = null, asked = null, rig = null, free = true, carried = null, calm = less.matches;
+  let power = 1, times = 1, worn = null;                   // how much nearer binoculars bring it, how much they are to, and a headset
   let running = false, shown = true, seen = false, cutting = false, quiet = -Infinity, clock = 0, handUntil = -Infinity, drawnAt = NaN, start = null, fov = camera.fov, found = null;
   place();
 
   const KEPT = ["enabled", "enableDamping", "dampingFactor", "rotateSpeed", "panSpeed", "zoomSpeed", "minDistance", "maxDistance"];
   function take() {
     found = { fov: camera.fov, controls: Object.fromEntries(KEPT.map((k) => [k, controls[k]])) };
-    fov = found.fov;
+    fov = found.fov; power = 1;
     Object.assign(controls, { rotateSpeed: 0.7, panSpeed: 0.92, zoomSpeed: 0.9, minDistance: 0.3, maxDistance: 6000 });
     running = true;
     drawnAt = NaN;
@@ -359,7 +360,7 @@ export function makeCameras(stage, { ground, water, wind, random = makeRandom(1)
       start = [...(name === "follow" ? beside(p, size, near(s), s.bearing + Math.PI) : p.map((v, k) => v + far * d[k])), ...p];
       if (name === "follow") carried = { s, before: p, after: p, drawn: p };
     }
-    if (free && !start && camera.fov === fov) return;      // it goes on from where it is
+    if (free && !start && camera.fov === fov && steady() * times <= 1) return;      // it goes on from where it is
     if (!free) {
       rig = calm && goes && name !== "walk" ? RIGS.stand(s) : RIGS[name](name === "director" ? asked.all : s);
       rig.step(t, dt, after);
@@ -372,7 +373,7 @@ export function makeCameras(stage, { ground, water, wind, random = makeRandom(1)
   function put(clear = CLEAR) {
     camera.position.set(now[0], now[1], now[2]);
     controls.target.set(now[3], now[4], now[5]);
-    if (shake && !less.matches) {
+    if (shake && !less.matches && !worn) {
       shake(shaken);
       const long = Math.hypot(...shaken), most = 0.25;
       if (long > most) for (let k = 0; k < 3; k++) shaken[k] *= most / long;
@@ -385,10 +386,59 @@ export function makeCameras(stage, { ground, water, wind, random = makeRandom(1)
 
   /** How wide the camera sees, up and down. A tall window sees more that way, or what is filmed would not fit across it. */
   function zoom(to) {
+    controls.rotateSpeed = 0.7 / power;
     if (!free) to = Math.min(95, 2 * Math.atan(Math.tan(to * Math.PI / 360) * Math.max(1, 0.8 / camera.aspect)) * 180 / Math.PI);
+    if (power > 1) to = 2 * Math.atan(Math.tan(to * Math.PI / 360) / power) * 180 / Math.PI;
     if (camera.fov === to) return;
     camera.fov = to;
     camera.updateProjectionMatrix();
+  }
+
+  /** Whether a person points this camera, on ground or in the air: only then is it steady enough for binoculars. */
+  const steady = () => free || name === "walk";
+
+  // ---- a headset ----
+  /**
+   * A step of whoever wears one. The place is where the middle of their floor is, and way what is added to a bearing there
+   * to have it in the world. The horizon stays level, and what they do not do themselves is slow to start and to stop.
+   */
+  function ride(t, dt) {
+    const { at, v, says: { head, move, turn, up } } = worn, calmly = less.matches, c = () => [Math.cos(at[3]), Math.sin(at[3])];
+    const above = () => { const [a, b] = c(); return [at[0] + head[0] * a - head[2] * b, at[2] + head[0] * b + head[2] * a]; };
+    worn.before = [...at];
+    const [x, z] = above(), speed = clamp(0.5 * (at[1] + head[1] - top(x, z)), 3, 25) * (calmly ? 0.4 : 1), [a, b] = c(), k = ease(dt, 0.35);
+    [(move[0] * a - move[1] * b) * speed, up * speed, (move[0] * b + move[1] * a) * speed].forEach((to, i) => { v[i] += (to - v[i]) * k; });
+    // round the head, not the middle of the floor. With reduced motion it is by twelfths of a circle, a second apart
+    worn.spin += ((calmly ? 0 : 0.6 * turn) - worn.spin) * ease(dt, 0.25);
+    const step = calmly && Math.abs(turn) > 0.5 && t >= worn.turnAt ? Math.sign(turn) * Math.PI / 6 : 0;
+    at[3] += worn.spin * dt + step;
+    const [x1, z1] = above();
+    at[0] += x - x1; at[2] += z - z1;
+    if (step) { worn.turnAt = t + 1; worn.before = [...at]; }
+    if (walled(x + v[0] * dt, at[1] + head[1], z + v[2] * dt) && !walled(x, at[1] + head[1], z)) v[0] = v[2] = 0;
+    v[1] = Math.max(v[1], -0.3 - 1.5 * Math.max(0, at[1] - worn.low));    // it comes down softly
+    at[0] += v[0] * dt; at[1] = Math.min(at[1] + v[1] * dt, 1500); at[2] += v[2] * dt;
+    // up at once with what is under them, and down again slowly, or every wave would rock them
+    const [hx, hz] = above(), low = Math.max(floor(hx, hz) - head[1], top(hx, hz));
+    worn.low = Math.max(low, worn.low - 0.3 * dt);
+    if (at[1] < worn.low) { at[1] = worn.low; v[1] = Math.max(v[1], 0); }
+  }
+  function drawWorn(passed, blend) {
+    const says = worn.gear.read(passed);
+    if (!worn) return;                                     // they have just taken it off
+    if (!says) return;                                     // nobody knows yet where the head is
+    if (!worn.at) {                                        // it begins with the eyes where the camera was, and looking the same way
+      const { head } = says, way = Math.atan2(now[5] - now[2], now[3] - now[0]) - head[3], a = Math.cos(way), b = Math.sin(way);
+      worn.at = [now[0] - head[0] * a + head[2] * b, now[1] - head[1], now[2] - head[0] * b - head[2] * a, way];
+      worn.before = [...worn.at];
+    }
+    worn.says = says;
+    const at = worn.at.map((to, i) => worn.before[i] + blend * (to - worn.before[i])), { head } = worn.says, a = Math.cos(at[3]), b = Math.sin(at[3]);
+    worn.gear.place(...at);
+    const d = direction(head[3] + at[3], head[4]);
+    now[0] = at[0] + head[0] * a - head[2] * b; now[1] = at[1] + head[1]; now[2] = at[2] + head[0] * b + head[2] * a;
+    for (let i = 0; i < 3; i++) now[i + 3] = now[i] + 10 * d[i];
+    put();                                                 // three.js puts it where the eyes are; the parts are drawn from here
   }
 
   let sawAt = NaN, saw = null;
@@ -404,6 +454,36 @@ export function makeCameras(stage, { ground, water, wind, random = makeRandom(1)
       if (which === "director" && !(Array.isArray(list) && list.length)) throw new TypeError("the director needs a list of what to film");
       if (!list.length && !["orbit", "walk"].includes(which)) throw new TypeError(`the camera ${which} needs a target`);
       wanted = { name: which, targets: target, all: list.map(subject), watched: wanted?.watched };
+    },
+
+    /** Bring what is looked at so many times nearer, as binoculars do; 1 puts them down. Only orbit, follow and walk heed it. */
+    magnify(to) {
+      if (!(to >= 1 && to <= 20)) throw new RangeError(`binoculars bring things 1 to 20 times nearer, not ${to}`);
+      times = to;
+    },
+    /** How many times nearer it is now. */
+    get power() { return power; },
+
+    /**
+     * Hand the view to somebody with a headset, and with null take it back to where it was. gear, which engine/xr.mjs makes,
+     * has read(seconds), which gives { head: [x, y, z, bearing, up], move: [x, z], turn, up }, the head in metres and radians
+     * from the middle of the floor and the rest from -1 to 1, or null before that is known, and place(x, y, z, way), where in the world that middle is.
+     */
+    wear(gear) {
+      if (Boolean(gear) === Boolean(worn)) return;
+      if (gear) {
+        unshake();
+        worn = { gear, says: null, at: null, before: null, v: [0, 0, 0], spin: 0, turnAt: -Infinity, low: -1e9, kept: [...now] };
+        held.clear(); fingers.clear();
+        return;
+      }
+      now.splice(0, 6, ...worn.kept);
+      worn = null;
+      if (!running) return;
+      camera.fov = found.fov; power = 1; cutting = true;   // three.js left the headset's
+      camera.updateProjectionMatrix();
+      if (rig || carried) wanted ??= asked;
+      put(0);
     },
 
     /**
@@ -425,6 +505,7 @@ export function makeCameras(stage, { ground, water, wind, random = makeRandom(1)
 
     step(t, dt) {
       clock = t;
+      if (worn) return worn.at && ride(t, dt);
       t += dt;                                             // what a step works out is for its end
       if (asked && less.matches !== calm) wanted ??= asked;
       if (free && name === "director") {
@@ -451,8 +532,17 @@ export function makeCameras(stage, { ground, water, wind, random = makeRandom(1)
 
     draw({ t, blend }) {
       unshake();
+      if (worn) {
+        controls.enabled = false;
+        drawWorn(t > drawnAt ? Math.min(t - drawnAt, 0.1) : 1 / 60, blend);
+        drawnAt = t;
+        return;
+      }
+      const nearer = steady() ? times : 1;
+      if (nearer !== power && !cutting && t >= quiet) { cutting = true; quiet = t + REST; }
       if (cutting) {
         if (seen) stage.cut?.(CUT);
+        power = nearer;
         if (free) zoom(fov);
         if (free && start) { camera.position.set(start[0], start[1], start[2]); controls.target.set(start[3], start[4], start[5]); start = null; place(); }
         cutting = false;

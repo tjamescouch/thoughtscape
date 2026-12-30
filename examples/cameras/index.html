@@ -10,13 +10,14 @@
   canvas { display: block; width: 100%; height: 100%; touch-action: none; }
   canvas:focus-visible { outline: 2px solid #5eead4; outline-offset: -2px; }
 </style>
-<canvas role="img" tabindex="0" aria-label="A few blocks on an island, a drone that circles them and a cart that drives round them, filmed by a director. Keys 1 to 7 choose a camera: director, orbit, follow, chase, drone, walk, side. Drag to look, W A S D or arrows to go."></canvas>
+<canvas role="img" tabindex="0" aria-label="A few blocks on an island, a drone that circles them and a cart that drives round them, filmed by a director. Keys 1 to 7 choose a camera: director, orbit, follow, chase, drone, walk, side. B takes up binoculars. Drag to look, W A S D or arrows to go."></canvas>
 <script type="importmap">{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }</script>
 <script type="module">
 // A few blocks on an island, two things that move, and every camera there is. ?camera=chase begins with another one,
 // ?seed=7 has another island, and ?biome= and ?hour= are as in the other examples.
 import * as THREE from "three";
 import { makeAir } from "../../engine/air.mjs";
+import { makeBinoculars } from "../../engine/binoculars.mjs";
 import { biome, BIOME_NAMES } from "../../engine/biomes.mjs";
 import { makeClouds } from "../../engine/clouds.mjs";
 import { makeGovernor } from "../../engine/governor.mjs";
@@ -31,6 +32,7 @@ import { makeCameras } from "../../engine/view.mjs";
 import { makeSwellSea } from "../../engine/water.mjs";
 import { makeWaterView } from "../../engine/water-draw.mjs";
 import { createWorld } from "../../engine/world.mjs";
+import { makeVr } from "../../engine/xr.mjs";
 
 const asked = new URLSearchParams(location.search), name = asked.get("biome"), seed = Number(asked.get("seed") ?? 1) || 0;
 const colours = biome(BIOME_NAMES.includes(name) ? name : "beach"), hour = Math.min(24, Math.max(0, Number(asked.get("hour") ?? 9.5) || 0));
@@ -70,7 +72,7 @@ world.add("sea picture", makeWaterView(stage, sea, { bed: seaBed(island, { size:
 
 // ---- what the blocks and the two that move are made of ----
 const paint = (hex, rough = 0.85) => new THREE.MeshStandardMaterial({ color: hex, roughness: rough });
-const box = (w, h, d, material, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material); m.position.set(x, y, z); return m; };
+const box = (w, h, d, material, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; return m; };
 const faces = ["concrete", "glass", "block", "corrugated", "plate", "concrete"].map((kind, i) => buildingSurface(stage, kind, seed + i)), glass = paint(0x33434d, 0.25), slab = paint(0x7d7b76), dark = paint(0x2a2f33, 0.6), red = paint(0xb8452f, 0.5);
 blocks.forEach((b, i) => {
   const tall = b.top - b.y, g = new THREE.Group();
@@ -81,11 +83,10 @@ blocks.forEach((b, i) => {
 });
 const drone = new THREE.Group(), cart = new THREE.Group();
 drone.add(box(1.1, 0.3, 0.7, red), box(2.2, 0.08, 0.12, dark, 0, 0.1, 0), box(0.12, 0.08, 2.2, dark, 0, 0.1, 0));
-for (const [x, z] of [[1.1, 0], [-1.1, 0], [0, 1.1], [0, -1.1]]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.05, 20), dark); m.position.set(x, 0.2, z); drone.add(m); }
+for (const [x, z] of [[1.1, 0], [-1.1, 0], [0, 1.1], [0, -1.1]]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.05, 20), dark); m.position.set(x, 0.2, z); m.castShadow = true; drone.add(m); }
 cart.add(box(3.6, 0.9, 1.8, red, 0, 0.9, 0), box(1.5, 0.9, 1.6, glass, 0.5, 1.7, 0));
-for (const [x, z] of [[1.2, 0.95], [1.2, -0.95], [-1.2, 0.95], [-1.2, -0.95]]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.3, 18).rotateX(Math.PI / 2), dark); m.position.set(x, 0.5, z); cart.add(m); }
+for (const [x, z] of [[1.2, 0.95], [1.2, -0.95], [-1.2, 0.95], [-1.2, -0.95]]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.3, 18).rotateX(Math.PI / 2), dark); m.position.set(x, 0.5, z); m.castShadow = true; cart.add(m); }
 stage.scene.add(drone, cart);
-stage.scene.traverse((m) => { if (m.isMesh && m.parent.isGroup && m.material.isMeshStandardMaterial && m.parent.name !== "terrain") m.castShadow = m.receiveShadow = true; });
 
 // ---- where they are at a time: the drone round and over the blocks, the cart round them on the ground ----
 const flown = (t, out = []) => { const a = 0.09 * t, r = 74 + 10 * Math.sin(0.11 * t); out[0] = home[0] + r * Math.cos(a); out[2] = home[1] + r * Math.sin(a); out[1] = Math.max(best, island.height(...home)) + 34 + 6 * Math.sin(0.13 * t); return out; };
@@ -114,18 +115,27 @@ stage.camera.position.set(middle[0] + 90, middle[1] + 50, middle[2] + 130);
 stage.controls.target.set(...middle);
 film(Object.hasOwn(TARGETS, asked.get("camera")) ? asked.get("camera") : "director");
 const governor = makeGovernor(world, ["clouds"]);
-let cloudy = true;
-const settings = () => createSettingsPanel([
+const binoculars = world.add("binoculars", makeBinoculars(stage, cameras, { changed: (on) => panel.set("binoculars", on) }), { visual: true });
+const vr = makeVr(stage, cameras, { world, aside: ["clouds"], changed: (on) => panel.set("in a headset", on) });
+const switches = [
   { group: "Camera", name: "a director films", on: cameras.name === "director", change: (on) => film(on ? "director" : "orbit") },
-  { group: "Sky", name: "clouds", on: cloudy, change: (on) => world.set("clouds", cloudy = on) },
-]);
-let panel = settings();
+  { group: "Camera", name: "binoculars", on: false, change: (on) => binoculars.up(on) },
+  { group: "Picture", name: "clouds", on: true, change: (on) => world.set("clouds", on) },
+  { group: "Picture", name: "soft shadows", on: false, change: (on) => stage.setEffect("softShadows", on) },
+  { group: "Picture", name: "sharper pixels", on: false, change: (on) => stage.setEffect("sharp", on) },
+];
+let panel = createSettingsPanel(switches);
+vr.supported().then((is) => {                              // it asks nobody; only the switch does
+  if (!is) return;
+  panel.dispose();
+  panel = createSettingsPanel([...switches, { group: "Camera", name: "in a headset", on: false, change: (on) => (on ? vr.enter().catch((e) => { console.warn(e.message); panel.set("in a headset", false); }) : vr.leave()) }]);
+});
 addEventListener("keydown", (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.target.closest?.("[role=dialog]")) return;
   const which = Object.keys(TARGETS)[Number(e.key) - 1];
   if (!which) return;
   film(which);
-  panel.dispose(); panel = settings();                     // so that it says what is so
+  panel.set("a director films", which === "director");
 });
 
 world.advance(world.dt);
@@ -134,6 +144,6 @@ stage.frame((seconds) => {
   world.advance(seconds);
   world.draw({ camera: stage.camera });
 });
-Object.assign(window, { stage, world, cameras, governor, island, solid, sea, blocks, flown, driven });      // for the console, and for the test
+Object.assign(window, { stage, world, cameras, governor, binoculars, vr, island, solid, sea, blocks, flown, driven });      // for the console, and for the test
 </script>
 </html>
