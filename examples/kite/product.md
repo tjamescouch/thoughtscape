@@ -18,7 +18,7 @@ the question it exists to answer: can changing one english word change the maths
 - show the wind as streamers of air that follow it in three dimensions, brighter where it is faster
 - show the grass leaning the way the engine's wind blows
 - draw the two arcs you are turning the view along, while you are dragging, and let the view go anywhere above the ground
-- show the clouds as the cloud field itself, at four heights, moving as the field moves
+- show the clouds as the cloud field itself, at nine heights, moving as the field moves
 - show the sail rippling: the wind that reaches each part of it lifts that part
 - turn the view with the mouse, and zoom with the wheel
 - say in plain english what the kite is doing, in the words of this spec
