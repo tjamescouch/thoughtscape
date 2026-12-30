@@ -142,8 +142,10 @@ describe("binoculars, surfaces, shadows and a headset", { skip: noChrome }, () =
       // the right hand pinches and sinks, for long
       headset.hands = { right: hand(0.2, h, -0.3, true) }; show(3);
       headset.hands = { right: hand(0.2, h - 0.3, -0.3, true) };
+      headset.head.y += 0.5;                               // so tall that their height decides, not what every camera keeps
       let low = Infinity, beneath = 0;
       for (let i = 0; i < 480; i++) { headset.show(1 / 15); const c = stage.camera.position, over = c.y - Math.max(solid.height(c.x, c.z), sea.surface(c.x, c.z)); low = Math.min(low, over); if (over < 0) beneath++; }
+      headset.head.y -= 0.5; show(2);
       headset.lost = true; show(10); headset.lost = false;
       headset.hands = {}; show(80);
       const rest = stage.camera.position.clone(); show(72);
@@ -162,7 +164,7 @@ describe("binoculars, surfaces, shadows and a headset", { skip: noChrome }, () =
     assert.ok(seen.pictures.left > 10 && seen.pictures.right > 10 && seen.pictures.apart > 0.01 && seen.pictures.apart < 20, JSON.stringify(seen.pictures));
     assert.ok(Math.abs(seen.nod.by - 0.5) < 0.01 && Math.abs(seen.nod.tilt) < 1e-6, JSON.stringify(seen.nod));
     assert.ok(seen.ahead > 10 && seen.side < 0.05 * seen.ahead && seen.rose < 1, JSON.stringify([seen.ahead, seen.side, seen.rose]));
-    assert.ok(seen.beneath === 0 && seen.low > 1.2 && seen.low < 2.5, `at the lowest ${seen.low} m`);
+    assert.ok(seen.beneath === 0 && Math.abs(seen.low - (floor ? 2.2 : 2.1)) < 0.05, `at the lowest ${seen.low} m`);
     assert.ok(seen.drift < 0.05, `it drifts ${seen.drift} m`);
     assert.ok(seen.still && !seen.out.on && !seen.out.box && seen.out.session === null);
     for (const k of ["fov", "size", "name", "on"]) assert.deepEqual(seen.after[k], seen.before[k], k);
