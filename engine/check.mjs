@@ -1,5 +1,5 @@
 // Checks field.mjs against sel/field.sel itself: every value, at many points, from the sel.
-// Usage: node check.mjs [path-to-python]
+// Usage: node check.mjs [path-to-python]. eval_sel.py says where sel is looked for.
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import * as F from "./field.mjs";
@@ -14,6 +14,8 @@ const fns = [
   ["wy", (p) => F.wy(...p), (p) => `wy(${p.join(", ")})`],
   ["wz", (p) => F.wz(...p), (p) => `wz(${p.join(", ")})`],
   ["wmag", (p) => F.wmag(...p), (p) => `wmag(${p.join(", ")})`],
+  ["drift_x", (p) => F.drift_x(p[3]), (p) => `drift_x(${p[3]})`],
+  ["drift_z", (p) => F.drift_z(p[3]), (p) => `drift_z(${p[3]})`],
   ["cloud", (p) => F.cloud(...p), (p) => `cloud(${p.join(", ")})`],
 ];
 const pts = [];
@@ -29,11 +31,13 @@ const out = execFileSync(py, ["eval_sel.py", "sel/field.sel"], {
   env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" },
 }).trim().split("\n").map(Number);
 
+if (out.length !== mine.length) { console.log(`FAIL asked sel for ${mine.length} values, got ${out.length}`); process.exit(1); }
+
 let worst = 0, worstAt = "", bad = 0;
 for (let i = 0; i < out.length; i++) {
-  const d = Math.abs(out[i] - mine[i]) / Math.max(1, Math.abs(out[i]));
+  const d = out[i] === mine[i] ? 0 : Math.abs(out[i] - mine[i]) / Math.abs(out[i]);   // relative, however small the value
   if (d > worst) { worst = d; worstAt = names[i]; }
-  if (d > 1e-9) { bad++; if (bad < 6) console.log(`FAIL ${names[i]}: sel ${out[i]} js ${mine[i]}`); }
+  if (!(d <= 1e-9)) { bad++; if (bad < 6) console.log(`FAIL ${names[i]}: sel ${out[i]} js ${mine[i]}`); }
 }
 console.log(`${out.length} values from sel/field.sel, ${pts.length} points per function`);
 console.log(bad ? `${bad} differ (worst ${worst.toExponential(2)} at ${worstAt})`
