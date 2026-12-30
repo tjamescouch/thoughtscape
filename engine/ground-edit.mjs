@@ -31,7 +31,9 @@ export function makeEditableGround({ size, cells, heights: from } = {}) {
   const start = sum() * area;
   let load = null, piled = 0, dug = 0, lost = 0;             // load: metres of sand in the water over each square
   let spare = null, u = null, w = null, flux = null;         // for slump and wash, made when first needed
-  const touched = (i0, j0, i1, j1) => changes.add(at(i0 - 1), at(j0 - 1), at(i1 + 1), at(j1 + 1));    // it shows as far as the next centre
+  /** A square shows as far as the next centre, and an outer one all the way out, since the ground goes on level there. */
+  const before = (i) => (i <= 0 ? -Infinity : at(i - 1)), after = (i) => (i >= N - 1 ? Infinity : at(i + 1));
+  const touched = (i0, j0, i1, j1) => changes.add(before(i0), before(j0), after(i1), after(j1));
 
   // ---- reading ----
   let i0 = 0, j0 = 0, fx = 0, fz = 0;                        // the four centres around a place, and how far between them

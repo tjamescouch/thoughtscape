@@ -12,6 +12,7 @@
 <script type="importmap">{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }</script>
 <script type="module">
 // A bare island, cratered every few seconds; once there are twelve craters, each new one undoes the oldest.
+// For a person who asked for reduced motion, six are there from the start and no more come.
 // ?biome=arctic, or another of biomes.mjs, and ?seed=7 show other islands.
 import * as THREE from "three";
 import { biome, BIOME_NAMES } from "../../engine/biomes.mjs";
@@ -22,6 +23,7 @@ import { makeIsland } from "../../engine/terrain.mjs";
 import { createWorld } from "../../engine/world.mjs";
 
 const asked = new URLSearchParams(location.search), name = asked.get("biome"), seed = Number(asked.get("seed") ?? 31337) || 0;
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const colours = biome(BIOME_NAMES.includes(name) ? name : "beach");
 const ground = makeIsland({ seed }), stage = createStage(document.querySelector("canvas")), world = createWorld({ seed, ground });
 
@@ -39,16 +41,20 @@ const view = world.add("terrain", makeTerrainView(stage, ground, { biome: colour
 world.add("craters", (random) => {
   const { range } = random.stream("places"), ids = [];
   let next = 3;
+  const crater = () => {
+    let x, z, tries = 0;
+    do { x = range(-420, 420); z = range(-320, 320); } while (ground.height(x, z) < 4 && ++tries < 40);
+    const radius = range(16, 34);
+    ids.push(ground.addCrater(x, z, radius, radius * range(0.35, 0.5)));
+    if (ids.length > 12) ground.removeCrater(ids.shift());
+  };
+  if (calm.matches) for (let i = 0; i < 6; i++) crater();
   return {
     phase: "effects",
     step(t) {
       if (t < next) return;
-      next += 4;
-      let x, z, tries = 0;
-      do { x = range(-420, 420); z = range(-320, 320); } while (ground.height(x, z) < 4 && ++tries < 40);
-      const radius = range(16, 34);
-      ids.push(ground.addCrater(x, z, radius, radius * range(0.35, 0.5)));
-      if (ids.length > 12) ground.removeCrater(ids.shift());
+      next = t + 4;
+      if (!calm.matches) crater();
     },
     setOn() {}, dispose() {},
   };

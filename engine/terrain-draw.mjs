@@ -9,10 +9,10 @@ import { DAYLIGHT } from "./world.mjs";
 const RUNGS = [65, 129, 257, 385];                          // mesh points a side, coarsest first
 const POINTS = 770;                                          // mesh points worked out in a step: a count, never a time
 const CHANGED = 4096, SAND = 129 * 129;                      // the same where the ground has changed, and for loose sand, which is quick to look up
-const TRIES = 100;                                           // places tried for a plant in a step
 const TILE = 16;                                             // mesh squares a side of one drawn tile
 const SHADOWS = 1024;                                        // cells a side of the map that shadows are walked over
 const COVER = 128, COVER_ROWS = 8;                           // the map of water and cloud shade, and its rows read in a step
+const DARKEST = 0.34;                                        // black sand is drawn at least this light, or no shape shows in it
 const EFFECTS = ["refine", "smooth", "shadows", "material", "plants"];
 
 // ---- shader text ----
@@ -196,6 +196,7 @@ export function makeTerrainView(stage, ground, { biome, sun, shade, water } = {}
   const { scene, renderer } = stage, size = ground.size ?? 3400, half = size / 2, kind = character(biome);
   const even = ground.cells ? 1 : 0.6;                        // an island's points are closer in the middle, as in hair trigger
   const top = ground.cells ? RUNGS.find((n) => n > ground.cells) ?? RUNGS.at(-1) : RUNGS.at(-1);    // no finer than the ground is
+  const changed = ground.cells ? SAND : CHANGED, calm = matchMedia("(prefers-reduced-motion: reduce)");
   const effects = Object.fromEntries(EFFECTS.map((e) => [e, true]));
 
   // ---- the mesh points ----
@@ -255,7 +256,7 @@ export function makeTerrainView(stage, ground, { biome, sun, shade, water } = {}
     tsMesh: { value: null }, tsSide: { value: 0 }, tsHalf: { value: half }, tsEven: { value: even }, tsParts: { value: 1 },
     tsHigh: { value: null }, tsShadows: { value: 0 }, tsTop: { value: 0 }, tsSize: { value: size }, tsSun: { value: new THREE.Vector3(...DAYLIGHT) },
     tsCover: { value: null }, tsMaterial: { value: 1 }, tsGround: { value: kind.ground }, tsLush: { value: kind.lush }, tsTime: { value: 0 }, tsReach: { value: Math.min(1, size / 300) },
-    tsSand: { value: linear(biome.sand) }, tsLeaf: { value: linear(biome.leaf) }, tsSnow: { value: linear(biome.snow) },
+    tsSand: { value: linear(biome.sand, Math.max(1, DARKEST / Math.max(...biome.sand))) }, tsLeaf: { value: linear(biome.leaf) }, tsSnow: { value: linear(biome.snow) },
     tsRockDark: { value: linear(biome.rock, 0.77) }, tsRockLight: { value: linear(biome.rock, 1.23) },
     tsShallow: { value: linear(biome.shallow) }, tsSea: { value: linear(biome.sea) },
   };
@@ -275,6 +276,9 @@ export function makeTerrainView(stage, ground, { biome, sun, shade, water } = {}
       .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
         roughnessFactor = mix(clamp(roughnessFactor - tsGrit * 0.16 * tsFine, 0.30, 1.0), 0.22, tsWet * 0.85);`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+        // broad unevenness in the shading alone, so that the long even ripples of the hills do not read as corduroy
+        vec2 tsUneven = (vec2(tsRough((tsAt.xz + vec2(3.0, 0.0)) * 0.03), tsRough((tsAt.xz + vec2(0.0, 3.0)) * 0.03)) - tsRough(tsAt.xz * 0.03)) / 3.0;
+        if (tsMaterial > 0.5) normal = normalize(normal - (viewMatrix * vec4(tsUneven.x, 0.0, tsUneven.y, 0.0)).xyz * 7.0 * tsReach);
         if (tsMed > 0.001) {
           float e = mix(0.010, 0.075, smoothstep(1.8, 36.0, tsFar));
           float hx = tsGrain(tsAt.xz + vec2(e, 0.0), tsSteep, tsMed, tsFine, tsMicro) - tsGrit, hz = tsGrain(tsAt.xz + vec2(0.0, e), tsSteep, tsMed, tsFine, tsMicro) - tsGrit;
@@ -380,7 +384,7 @@ export function makeTerrainView(stage, ground, { biome, sun, shade, water } = {}
     depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, uniforms,
     vertexShader: "varying vec3 way; uniform float tsSize; void main() { way = vec3(position.xy, instanceMatrix[1][1]); gl_Position = vec4((instanceMatrix[3].xz + position.xy * instanceMatrix[0][0]) * 2.0 / tsSize, 0.0, 1.0); }",
     fragmentShader: "varying vec3 way; void main() { gl_FragColor = vec4(way.z * clamp(1.25 * (1.0 - length(way.xy)), 0.0, 1.0), 0.0, 0.0, 0.0); }",
-  }), 480);
+  }), Math.max(1, plants.most));
   flat.frustumCulled = crowns.frustumCulled = false;
   crowns.renderOrder = 1;
   const highScene = new THREE.Scene(), nobody = new THREE.Camera();
@@ -457,19 +461,24 @@ export function makeTerrainView(stage, ground, { biome, sun, shade, water } = {}
 
     step() {
       follow();
-      const spent = mesh.build(ground.cells ? SAND : CHANGED);
+      const spent = mesh.build(changed);
       if (spent) highStale = true;
       if (!next && effects.refine && mesh.side < top) next = makeMesh(RUNGS[RUNGS.indexOf(mesh.side) + 1]);
       if (next) {
         next.build(Math.max(1, POINTS - spent));
-        if (next.whole) { const m = next; next = null; show(m); }
+        if (next.whole) {
+          next.build(changed);                              // whole, but the ground may have changed since a row was worked out
+          const m = next;
+          next = null;
+          show(m);
+        }
       }
-      if (effects.plants) plants.grow(TRIES);
+      if (effects.plants) plants.grow();
       readCover(COVER_ROWS);
     },
 
     draw({ t = 0, camera } = {}) {
-      uniforms.tsTime.value = t;
+      if (!calm.matches) uniforms.tsTime.value = t;          // or the light under water holds still
       if (sun) uniforms.tsSun.value.fromArray(sun(t, []));
       if (plants.moved()) highStale = true;
       if (effects.shadows && highStale) drawHigh();

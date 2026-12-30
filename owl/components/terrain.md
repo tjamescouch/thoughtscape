@@ -17,7 +17,7 @@ a seeded island with exact slopes that can be cratered, dug and piled, and a mes
 - let fast shallow water pick sand up, carry it and drop it where the water slows
 - draw the ground at once with `65 x 65` points and refine it to `129`, `257` or `385` a side without a visible stall. each rung is worked out over many steps and replaces the last when it is whole [partial: it does, and a step stays short; nobody has yet judged whether it shows]
 - draw the ground as one smooth curved surface that passes through the true heights and slopes at the mesh points
-- draw rock layers, wet shore, sun shadows, soft occlusion, six biomes, trees and boulders. a tree or boulder whose ground moves by more than `0.5 m` is gone until that is undone [partial: all are drawn, each changes the picture and the six biomes differ; nobody has yet judged how they look]
+- draw rock layers, wet shore, sun shadows, soft occlusion, six biomes, trees and boulders. a tree or boulder whose ground moves by more than `0.5 m` is gone until that is undone. nothing grows where the biome's leaves are red, and there are more boulders; a jungle has `8` times hair trigger's trees. black sand is lightened until shapes show in it. for a person who asked for reduced motion the light under water holds still [partial: all are drawn, each changes the picture and the six biomes differ; nobody has yet judged how they look]
 
 ## interfaces
 
@@ -27,8 +27,8 @@ exposes:
 - also in `engine/terrain.mjs`: `slopeStep(x, z, dx, dz, maxSlope, ground, out)` fills `out` with the `[dx, dz]` allowed, and `seaBed(ground, { size, cells })` gives a sea bed, whose `refresh()` samples the ground again if its `version` changed; the water view calls it before drawing
 - `engine/ground-edit.mjs`: `makeEditableGround({ size, cells, heights })` gives a ground, plus `heights` as a `Float64Array`, `dig(x, z, radius, volume)`, `pile(x, z, radius, volume)`, `slump(dt, restingSlope)`, `wash(dt, water, strength)` and `ledger()` in cubic metres. `dig` and `pile` return the volume really moved. `flatten(x, z, radius, amount)` pushes sand from high to low within the place, none coming or going. the starting `heights` may be sampled from any ground. a game calls `slump` and `wash` itself, once a step, before the water steps
 - `engine/terrain-draw.mjs`: `makeTerrainView(stage, ground, { biome, sun, shade, water })` with `setEffect(name, on)` for `refine`, `smooth`, `shadows`, `material` and `plants`. it also shows `side`, the mesh points a side now drawn, and `plants`, how many trees and boulders stand. a biome's name is not needed: what grows and how the ground is grained follow from its colours
-- `engine/check-terrain.mjs` and `examples/island-terrain/`, a bare island that is cratered every few seconds, with a flat stand-in sea so that it has a shore
-- both grounds also give `size`, the metres a side worth drawing, and `changedSince(version)`, the squares `[x0, z0, x1, z1]` that changed after that version. a ground without them is drawn `3400 m` wide and read whole at each change
+- `engine/check-terrain.mjs` and `examples/island-terrain/`, a bare island that is cratered every few seconds, or, with reduced motion, has six craters from the start and gets no more, with a flat stand-in sea so that it has a shore
+- both grounds also give `size`, the metres a side worth drawing, and `changedSince(version)`, the squares `[x0, z0, x1, z1]` that changed after that version. editable ground goes on level beyond its edge, so a change there reaches to infinity. a ground without them is drawn `3400 m` wide and read whole at each change
 
 depends on:
 - [world-contract](world-contract.md). the drawing may be handed `water` for the wet shore, and `sun` and `shade`; without them it draws dry ground under a fixed sun

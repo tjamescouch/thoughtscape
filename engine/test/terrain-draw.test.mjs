@@ -97,6 +97,35 @@ describe("the ground, drawn", { skip: noChrome }, () => {
     assert.deepEqual(p.problems, []);
   });
 
+  test("a crater made while a finer mesh is worked out is there in the step that mesh takes over", async (t) => {
+    const p = await withGround(t);
+    const seen = await p.run(() => [[1, -300], [4, -250]].map(([craters, z]) => {
+      const ground = makeIsland({ seed: 31337 }), view = make(ground), out = [];
+      while (view.side < 257) view.step(0, 1 / 60);
+      steps(view, 100);
+      for (let i = 0; i < craters; i++) ground.addCrater((i - craters / 2) * 90, z - i * 20, 34, 15);
+      while (view.side < 385) view.step(0, 1 / 60);
+      for (let i = 0; i < 3; i++) { out.push(misses(view, ground).worst); view.step(0, 1 / 60); }
+      view.dispose();
+      return out;
+    }));
+    for (const worst of seen.flat()) assert.ok(worst < 0.01, `off by ${seen.map((s) => s.join(", ")).join("; ")} m`);
+  });
+
+  test("a change in the ground reaches the surface between the points too: as if drawn afresh", async (t) => {
+    const p = await withGround(t);
+    const [places, slopes] = await p.run(() => {
+      const ground = makeIsland({ seed: 31337 }), view = make(ground);
+      finish(view);
+      ground.addCrater(-40, 60, 16, 5.5); view.step(0, 1 / 60);
+      const now = [drawn(view, 769), drawn(view, 769, "tsUp")];
+      view.dispose();
+      const afresh = make(ground); finish(afresh);
+      return [differ(now[0], drawn(afresh, 769)), differ(now[1], drawn(afresh, 769, "tsUp"))];
+    });
+    assert.deepEqual([places, slopes], [0, 0]);
+  });
+
   test("between the mesh points the surface is curved, and nearer the true ground than flat faces are", async (t) => {
     const p = await withGround(t);
     const { curved, straight, corner } = await p.run(() => {
@@ -186,6 +215,26 @@ describe("the ground, drawn", { skip: noChrome }, () => {
     assert.deepEqual(p.problems, []);
   });
 
+  test("the light under water moves, and holds still for a person who asked for reduced motion", async (t) => {
+    const p = await withGround(t), moves = () => p.run(() => {
+      const ground = makeIsland({ seed: 31337 }), view = make(ground, { water: { surface: () => 0, isWet: (x, z) => ground.height(x, z) < 0 } });
+      const at = (t) => { view.draw({ t, camera: stage.camera }); return photo(null); }, d = differ(at(1), at(3));
+      view.dispose();
+      return d;
+    });
+    assert.ok(await moves() > 0);
+    await p.call("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+    assert.equal(await moves(), 0);
+  });
+
+  test("jungle is a forest, and nothing grows where leaves would be red", async (t) => {
+    const p = await withGround(t);
+    const stands = await p.run(() => Object.fromEntries(["beach", "jungle", "martian"].map((n) => { const v = make(makeIsland({ seed: 31337 }), { biome: biome(n) }); finish(v); const { plants } = v; v.dispose(); return [n, plants]; })));
+    assert.ok(stands.jungle.trees > 5 * stands.beach.trees, JSON.stringify(stands));
+    assert.equal(stands.martian.trees, 0);
+    assert.ok(stands.martian.boulders > stands.beach.boulders, JSON.stringify(stands));
+  });
+
   test("a crater takes the trees that stood in it, and undoing it brings them back", async (t) => {
     const p = await withGround(t);
     const [all, fewer, back] = await p.run(() => {
@@ -251,7 +300,9 @@ describe("the ground, drawn", { skip: noChrome }, () => {
       const until = async (f, what) => { for (let i = 0; i < 600; i++) { if (await p.run(f).catch(() => false)) return; await sleep(100); } assert.fail(`${what} never came; ${p.problems}`); };
       await until(() => window.view, "the island");
       // craters come by the world's time, which a machine with no card is slow to reach, so it is moved on from here
-      assert.ok(await p.run(() => { while (world.t < 3.1) world.advance(1 / 12); return ground.craters().length > 0; }), "a crater comes within 3.1 s");
+      const [first, then] = await p.run(() => { const first = ground.craters().length; while (world.t < 3.1) world.advance(1 / 12); return [first, ground.craters().length]; });
+      if (options.calm) assert.ok(first > 0 && then === first, "with reduced motion they are there from the start, and none comes");
+      else assert.ok(then > 0, "a crater comes within 3.1 s");
       const shows = await p.run(() => ({ text: document.body.innerText.trim(), wide: document.documentElement.scrollWidth <= innerWidth, buttons: [...document.querySelectorAll("button")].filter((b) => b.checkVisibility()).length }));
       assert.match(shows.text, /^\S*\s*Settings$/);
       assert.deepEqual([shows.wide, shows.buttons], [true, 1]);

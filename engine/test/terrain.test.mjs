@@ -158,6 +158,25 @@ test("editable ground can start from any ground, and its slopes are those of its
   assert.throws(() => makeEditableGround({ size: 1, cells: 4, heights: [1, 2] }), /need 16 heights/);
 });
 
+test("an edit says how far it reaches: to the next centre, and beyond the edge for ever", () => {
+  const same = (x, z, volume) => {
+    const g = makeEditableGround({ size: 12, cells: 40 }), wide = seaBed(g, { size: 24, cells: 48 }), fine = seaBed(g, { size: 12, cells: 240 });
+    g.pile(x, z, 1.5, volume);
+    wide.refresh(); fine.refresh();
+    assert.deepEqual(wide.heights, seaBed(g, { size: 24, cells: 48 }).heights, `beyond the edge, from ${x}, ${z}`);
+    assert.deepEqual(fine.heights, seaBed(g, { size: 12, cells: 240 }).heights, `within, from ${x}, ${z}`);
+    return wide;
+  };
+  assert.ok(same(6, 0, 3).heights[24 * 48 + 47] > 1, "level with the edge, far beyond it");
+  for (const [x, z] of [[-6, 0], [0, 6], [0, -6], [5, 5], [-5.9, -5.9], [0.1, -0.07], [2, 1.3]]) same(x, z, 3);
+  // sliding and washing say so too
+  const g = makeEditableGround({ size: 12, cells: 40 }), bed = seaBed(g, { size: 24, cells: 48 });
+  const fresh = (what) => { bed.refresh(); assert.deepEqual(bed.heights, seaBed(g, { size: 24, cells: 48 }).heights, what); };
+  g.pile(4.6, 4.6, 1, 4); fresh("piled");
+  for (let i = 0; i < 200; i++) { g.slump(1 / 60, 0.5); fresh("slid"); }
+  for (let i = 0; i < 20; i++) { g.wash(1 / 60, { depth: () => 0.2, flow: (x, z, o) => { o[0] = 1.5; o[1] = 0.3; return o; } }); fresh("washed"); }
+});
+
 test("steep sand slides until it rests, none lost, and then lies still", () => {
   for (const [cells, rest] of [[64, 0.6], [48, 0.35]]) {
     const g = makeEditableGround({ size: 4, cells });

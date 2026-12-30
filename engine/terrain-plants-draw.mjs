@@ -4,16 +4,19 @@ import * as THREE from "three";
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const MOST_TREES = 480, MOST_BOULDERS = 260, ISLAND = 3400;
+const TRIES = 14000, TRIES_A_STEP = 100;                    // for 480 trees; more for more, so that they are all there as soon
 
 /**
  * What a biome's colours say of its ground and its trees. ground is 0 for bright sand, 1 for forest floor, 2 for snow
- * and 3 for bare rock and grit. lush, from 0 to 1, is how green the land is between the shore and the tops.
+ * and 3 for bare rock and grit. lush, from 0 to 1, is how green the land is between the shore and the tops. Where leaves
+ * would be red nothing grows, and there are more rocks. trees and boulders are how many, over hair trigger's number.
  */
 export function character({ leaf, sand }) {
   const lush = clamp((leaf[1] - Math.max(leaf[0], leaf[2]) - 0.11) / 0.06, 0, 1), dry = leaf[0] > leaf[1];
   const ground = sand[0] > 0.6 ? 0 : lush > 0.5 ? 1 : sand[2] > sand[0] + 0.04 ? 2 : 3;
   const tree = ground === 0 ? (dry ? "acacia" : "palm") : ground === 1 ? "broadleaf" : "conifer";
-  return { lush, ground, tree, density: dry ? 0.25 : { palm: 0.78, broadleaf: 1, conifer: 0.66 }[tree], highest: { broadleaf: 132, acacia: 68 }[tree] ?? 104 };
+  const barren = leaf[0] > 1.5 * leaf[1], trees = barren ? 0 : { acacia: 0.28, palm: 0.78, broadleaf: 8, conifer: 0.66 }[tree];
+  return { lush, ground, tree, trees, tall: tree === "broadleaf" ? 1.4 : 1, boulders: barren ? 2 : 1, highest: { broadleaf: 132, acacia: 68 }[tree] ?? 104 };
 }
 
 // ---- shapes ----
@@ -125,9 +128,10 @@ function noise(random) {
 export function makePlants({ ground, size, biome, isWet, random, material }) {
   const kind = character(biome), share = Math.min(1, (size / ISLAND) ** 2), group = new THREE.Group(), grove = noise(random.stream("groves"));
   const place = random.stream("places"), dummy = new THREE.Object3D(), colour = new THREE.Color();
-  const wanted = { tree: Math.floor(MOST_TREES * kind.density * share), boulder: Math.floor(MOST_BOULDERS * share) };
+  const wanted = { tree: Math.floor(MOST_TREES * kind.trees * share), boulder: Math.floor(MOST_BOULDERS * kind.boulders * share) };
   const placed = { tree: [], boulder: [] }, none = !wanted.tree && !wanted.boulder;
-  let tries = none ? 0 : 14000, changed = false;
+  const more = Math.max(1, kind.trees);
+  let tries = none ? 0 : TRIES * more, changed = false;
 
   const bark = { palm: 0x6b4423, acacia: 0x6e4e2e }[kind.tree] ?? 0x4d311e;
   const shapes = none ? [] : [...treeShapes(kind.tree, random.stream("shapes")), boulderShape(random.stream("boulders"))];
@@ -161,7 +165,7 @@ export function makePlants({ ground, size, biome, isWet, random, material }) {
     if (y < 2.2 || isWet?.(x, z)) return;
     const steep = Math.hypot(ground.gradX(x, z), ground.gradZ(x, z)), g = grove((x + 1300) * 0.014, (z + 1300) * 0.014);
     if (placed.tree.length < wanted.tree && y <= kind.highest && steep <= 0.82 && g >= 0.36) {
-      const wide = (0.85 + g * 0.9) * (0.8 + a * 0.55), i = placed.tree.length;
+      const wide = kind.tall * (0.85 + g * 0.9) * (0.8 + a * 0.55), i = placed.tree.length;
       const p = { tall: true, x, y, z, sunk: 0.18, turn: [(b - 0.5) * 0.08, c * Math.PI * 2, (d - 0.5) * 0.08], scale: [wide, wide * (0.88 + e * 0.42), wide] };
       placed.tree.push(p);
       stand(p, i);
@@ -180,9 +184,11 @@ export function makePlants({ ground, size, biome, isWet, random, material }) {
 
   return {
     group,
-    /** Try so many more places. */
-    grow(count) {
-      for (; count > 0 && tries > 0; count--, tries--) {
+    /** The most trees there can be. */
+    most: wanted.tree,
+    /** Try some more places: a step's worth. */
+    grow() {
+      for (let count = TRIES_A_STEP * more; count > 0 && tries > 0; count--, tries--) {
         if (placed.tree.length === wanted.tree && placed.boulder.length === wanted.boulder) tries = 1;
         else tryOne();
       }
