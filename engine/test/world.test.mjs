@@ -117,10 +117,37 @@ test("draw hands on the view with the world's time, and dispose goes backwards",
   const w = createWorld({ dt: 0.5 }), log = [], camera = {};
   w.add("a", part("a", log)); w.add("b", part("b", log));
   w.advance(0.75); w.draw({ camera, t: 99, blend: 99 });
-  assert.deepEqual(log.filter((l) => l[1] === "draw").map((l) => l[2]), [{ camera, t: 0.5, blend: 0.5 }, { camera, t: 0.5, blend: 0.5 }]);
+  assert.deepEqual(log.filter((l) => l[1] === "draw").map((l) => l[2]), [{ camera, t: 0.25, blend: 0.5 }, { camera, t: 0.25, blend: 0.5 }]);
   w.dispose();
   assert.deepEqual(log.slice(-2), [["b", "dispose"], ["a", "dispose"]]);
   assert.throws(() => w.isOn("a"));
+});
+
+test("what is drawn moves evenly on every display: a stepped part and one worked out from view.t agree", () => {
+  for (const rate of [24, 59.94, 60, 144]) {
+    const w = createWorld();
+    let before = 0, after = 0, shown;
+    w.add("clock", { phase: "flight", step: (t, dt) => { before = after; after = t + dt; }, setOn() {}, setDrawn() {}, dispose() {},
+      draw: ({ t, blend }) => { shown = t; if (w.t > 0) assert.ok(Math.abs(before + blend * (after - before) - t) < 1e-9); } });
+    w.draw({});
+    assert.equal(shown, -w.dt, "before the first step");
+    for (let i = 1; i <= 500; i++) {
+      w.advance(1 / rate); w.draw({});
+      assert.ok(Math.abs(shown - (i / rate - w.dt)) < 1e-6, `${rate} a second: picture ${i} shows ${shown}`);
+    }
+  }
+});
+
+test("off then on goes on from the kept state, and no time has passed for the part", () => {
+  const w = createWorld({ dt: 0.25 });
+  let age = 0;
+  const seen = [];
+  w.add("a", { phase: "air", step: (t, dt) => { age += dt; seen.push(t); }, setOn() {}, dispose() {} });
+  w.advance(0.5); w.set("a", false); w.advance(1); w.set("a", true);
+  assert.equal(age, 0.5);
+  w.advance(0.25);
+  assert.equal(age, 0.75);
+  assert.deepEqual(seen, [0, 0.25, 1.5], "t is the world's");
 });
 
 test("the same seed, switches and inputs give the same state, bit for bit", () => {
@@ -212,6 +239,51 @@ test("a part that is off is absent: all it hands out says so, even to one who ha
   w.dispose();
   assert.deepEqual(ask(all), NOTHING);
   assert.ok(Math.abs(Math.hypot(...DAYLIGHT) - 1) < 1e-15 && DAYLIGHT[1] > 0);
+});
+
+test("with the wind off, those who read it feel none", () => {
+  const w = createWorld(), felt = [], wind = { ...part("wind", [], false, "air"), wind: (x, y, z, t, out) => { out[0] = 5; out[1] = out[2] = 0; return out; } };
+  w.add("wind", wind);
+  w.add("boat", { ...part("boat", [], false, "flight"), step: (t) => felt.push(wind.wind(0, 0, 0, t, [9, 9, 9])) });
+  w.advance(1 / 60); w.set("wind", false); w.advance(1 / 60);
+  assert.deepEqual(felt, [[5, 0, 0], [0, 0, 0]]);
+});
+
+test("what fills out returns it, absent too", () => {
+  const w = createWorld({ ground: GROUND }), all = givesAll();
+  w.add("all", all);
+  for (const on of [true, false]) {
+    w.set("all", on);
+    for (const [name, args] of [["flow", [1, 2]], ["wind", [1, 2, 3, 4]], ["sun", [4]], ["shakeOffset", []]]) {
+      const out = [9, 9, 9];
+      assert.equal(all[name](...args, out), out, `${name}, ${on}`);
+    }
+  }
+});
+
+test("actions on a part that takes no step are ignored, not stored", () => {
+  const short = ["blast", "burst", "mushroom", "beam", "shake", "add", "strike"], lasting = ["steam", "smoke", "trail", "showPieces", "dressCrater", "glow", "rotor"];
+  const got = [], stopped = [], all = part("all");
+  for (const name of short) all[name] = (...args) => { got.push([name, ...args]); };
+  for (const name of lasting) all[name] = (...args) => { got.push([name, ...args]); return { stop: () => stopped.push(name) }; };
+  const w = createWorld();
+  w.add("all", all, { visual: true });
+  const act = () => [...short, ...lasting].map((name) => all[name](1, 2)), handles = act().slice(short.length);
+  assert.deepEqual(got, [...short, ...lasting].map((name) => [name, 1, 2]));
+  got.length = 0;
+  for (const [away, back] of [[() => w.set("all", false), () => w.set("all", true)], [() => w.setDrawn("all", false), () => w.setDrawn("all", true)]]) {
+    away();
+    const none = act();
+    assert.deepEqual(none.slice(0, short.length), short.map(() => undefined));
+    for (const handle of none.slice(short.length)) handle.stop();
+    back(); w.advance(1 / 60);
+    assert.deepEqual([got, stopped], [[], []]);
+  }
+  w.set("all", false);
+  for (const handle of handles) handle.stop();
+  assert.deepEqual(stopped, lasting, "a handle from before still stops its effect");
+  w.set("all", true); all.blast(3);
+  assert.deepEqual(got, [["blast", 3]]);
 });
 
 test("a visual part that is set aside takes no step, so it is absent too", () => {

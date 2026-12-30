@@ -6,10 +6,13 @@ export const PHASES = ["view", "terrain", "air", "water", "flight", "effects"];
 
 /**
  * What parts hand each other, and what each gives while its part is off: what the world is like without that part.
+ * Then the actions, which a part that is off ignores and does not store.
  * The world puts these in place itself, so that no part has to. ground is the world's bare ground.
  */
 const fill = (...values) => (out = []) => { values.forEach((v, i) => { out[i] = v; }); return out; };
 const last = (f) => (...args) => f(args.at(-1));
+const ignored = () => () => {};
+const ignoredLasting = () => () => ({ stop() {} });
 const ABSENT = {
   surface: (ground) => (x, z) => ground.height(x, z),
   depth: () => () => 0,
@@ -24,6 +27,10 @@ const ABSENT = {
   drag: () => () => 0,
   lift: () => () => 0,
   shedding: () => () => 0,
+
+  blast: ignored, burst: ignored, mushroom: ignored, beam: ignored, shake: ignored, add: ignored, strike: ignored,
+  steam: ignoredLasting, smoke: ignoredLasting, trail: ignoredLasting, showPieces: ignoredLasting,
+  dressCrater: ignoredLasting, glow: ignoredLasting, rotor: ignoredLasting,
 };
 /** Where the sun stands when no sky says: the light of a bare stage. */
 export const DAYLIGHT = [-68, 52, -42].map((v) => v / Math.hypot(68, 52, 42));
@@ -100,7 +107,7 @@ export function createWorld({ seed = 1, dt = 1 / 60, maxSteps = 5, ground } = {}
       return part;
     },
 
-    /** The person's switch. */
+    /** The person's switch. A part that comes back goes on from the state it kept. */
     set(name, on) {
       const p = get(name);
       on = Boolean(on);
@@ -137,11 +144,11 @@ export function createWorld({ seed = 1, dt = 1 / 60, maxSteps = 5, ground } = {}
     },
 
     /**
-     * Draw every part that is on and drawn, at the time the world has reached. view is { camera }. The parts also get t,
-     * and blend: how far, from 0 to 1, the time that is waiting has gone towards the next step.
+     * Draw every part that is on and drawn. view is { camera }. The parts also get t, the moment to draw, which every
+     * moving part draws at, and blend: how far, from 0 to 1, it is from the step before the last to the last.
      */
     draw(view) {
-      const now = { ...view, t: steps * dt, blend: Math.min(waiting, 1) };
+      const blend = Math.min(waiting, 1), now = { ...view, t: (steps - 1 + blend) * dt, blend };
       for (const p of order) if (p.on && p.drawn) p.part.draw?.(now);
     },
 

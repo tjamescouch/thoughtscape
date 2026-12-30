@@ -1,4 +1,5 @@
-// What compile_sel.py refuses, each in a line that says what to do. It needs both compilers, so it is skipped without.
+// What compile_sel.py refuses, each in a line that says what to do. It needs both compilers. Without them it is skipped,
+// but not in CI, which has them: there a missing one fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -21,7 +22,7 @@ function compile(text, part = "try") {
 }
 
 const first = compile("f(x) = x");
-const skip = !first.ok && /ENOENT|not found/.test(first.said) && "sel, sel2metal or python3 is not on this machine";
+const skip = !process.env.CI && !first.ok && /ENOENT|not found/.test(first.said) && "sel, sel2metal or python3 is not on this machine";
 
 for (const [what, text, says, part] of [
   ["a slip in the sel", "f(x) = (x", /try\.sel: line 1, col 10: expected '\)'/],
