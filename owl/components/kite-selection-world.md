@@ -37,6 +37,8 @@ depends on:
 - per-step kite displacement never exceeds `11 m/s * dt` plus the distance the player hand walked during that step [partial: the same lift to the clearance floor can move it several meters in one step, `3.1 m` where `0.18 m` is allowed with the hand still]
 - given the same starting position, inputs and time steps, the flight trajectory is bit-for-bit identical across runs
 - the hill drawn is the engine's height map; the land past the field, the haze, the turf's grain and the sky are only drawing
+- the wind that reaches each part of the sail lifts that part [partial: the whole sail ripples by one wind speed, the one at the kite's middle]
+- how the sail ripples and how many blades of grass there are are drawing choices. the wind they follow is the engine's
 - flipping `want` from `+1` (`strongest`) to `-1` (`calmest`) moves the kite by `> 10 m` into calmer air (`> 1 m/s` lower wind speed)
 - the browser's constrained `@` search finds wind at least as good (within `1e-3 m/s`) as `sel run ... via lbfgs seeds 0..9` on all five configurations of `check.mjs`, both answers within the string and clear of the ground [partial: the check never tests the browser's answer against those limits, and passes a case when `sel`'s own answer breaks them. in one of the five the browser finds `11.81 m/s` to `sel`'s `11.70` only by stretching a `50 m` string by `7.3 m`]
 - the page holds `60` frames a second on a laptop [unclear: which laptop? choosing the kite's point takes about `1.5 ms` of the `16.7`, and nobody has measured a whole frame]
