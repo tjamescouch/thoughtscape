@@ -1,7 +1,7 @@
 // The world of the kite page, advanced by one fixed time step whatever the display does.
 // index.html draws it; nothing here draws, and nothing there moves the kite.
 import { ground } from "../../engine/field.mjs";
-import { kite, fly } from "./kite.mjs";
+import { kite, fly, pull } from "./kite.mjs";
 
 export const STEP = 1 / 120;      // seconds. spec: "advance everything that moves by one fixed time step"
 export const FIELD = 100;         // the field is this many metres on a side
@@ -21,11 +21,10 @@ export function start({ len = 36, want = 1 } = {}) {
 export function step(w, keys) {
   const held = (k) => (keys.has(k) ? 1 : 0), was = w.hand;
   w.n++; w.t = w.n * STEP;
-  w.hand = handAt(
-    clamp(was[0] + (held("ArrowRight") - held("ArrowLeft")) * WALK * STEP, 0, FIELD),
-    clamp(was[2] + (held("ArrowUp") - held("ArrowDown")) * WALK * STEP, 0, FIELD));
+  const x = (held("ArrowRight") - held("ArrowLeft")) * WALK * STEP, z = (held("ArrowUp") - held("ArrowDown")) * WALK * STEP;
+  const walk = (k) => handAt(clamp(was[0] + x * k, 0, FIELD), clamp(was[2] + z * k, 0, FIELD));
   const reel = held("]") - held("[");
-  if (reel) w.len = clamp(w.len + reel * REEL * STEP, 8, 70);
+  [w.hand, w.len] = pull(w.pos, w.len, walk, reel ? clamp(w.len + reel * REEL * STEP, 8, 70) : w.len, STEP);
   w.pos = fly(w.pos, kite(w.hand, w.len, w.t, w.want, w.pos), w.hand, w.len, STEP, was);
   if (w.n % 2 === 0) { w.tail.unshift([...w.pos]); w.tail.pop(); }     // the tail is where the kite was, 60 times a second
 }
@@ -44,7 +43,7 @@ export function clock(onStep, slowest = 0.05) {
     frame(now) {
       if (zero === null) zero = now;
       const late = now - due(n) - slowest * 1000;
-      if (late > 0) { zero += late; for (const w of waiting) w.at += late; }
+      if (late > 0) { zero += late; for (const w of waiting) w.at = Math.min(w.at + late, now); }   // never put off past what follows it
       for (; due(n + 1) <= now; n++) {
         const ready = waiting.filter((w) => w.at <= due(n));
         if (ready.length) { waiting = waiting.filter((w) => w.at > due(n)); for (const w of ready) w.act(); }
