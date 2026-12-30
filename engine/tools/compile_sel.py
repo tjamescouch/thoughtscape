@@ -8,19 +8,21 @@
     python3 engine/tools/compile_sel.py terrain --root DIR    the same with DIR/sel and DIR/gen
 
 What is compiled: every function of plain numbers, name(x, z) = ..., and every number, name = ....  A choice made
-with @ is left out.  Comments in the .sel steer it, each on a line of its own:
+with @, name = @[...] ..., is left out.  Comments in the .sel steer it, each on a line of its own:
 
     -- compile: wgsl                 write the .wgsl.mjs too
     -- compile: skip name other      leave these out: they take or give lists, say
+    -- compile: range x 5000 9000    check at these values of x, in every function that has an x
 
 Each function stands alone, with whatever it calls written into it, so a shader takes only the ones it needs. In
 shaders a name carries its part, terrain_height, so that two parts can share one shader.
 
 sel2metal reads the file, takes the derivatives and lowers it to single steps; this writes those steps out in each
-language. Then sel itself is asked for every function at a few points, and nothing is written unless all agree.
+language. Then the finished javascript is run in node beside sel itself, every function at a few points, and nothing is
+written unless all agree. The shader text is checked on a graphics card, by engine/test/shaders.test.mjs.
 
 Moved from hair trigger's src/scripts/compile_sel_to_webgl.py, by the same author, MIT."""
-import argparse, dataclasses, hashlib, math, os, pathlib, re, shutil, subprocess, sys, tempfile
+import argparse, dataclasses, hashlib, json, math, os, pathlib, re, shutil, subprocess, sys, tempfile
 
 sys.dont_write_bytecode = True      # the compilers' folders are read, never written
 ENGINE = pathlib.Path(__file__).resolve().parents[1]
@@ -41,11 +43,11 @@ def find_sel():
             import sel
             from sel import nodes, printer
             return sel, nodes, printer
-        except ModuleNotFoundError as err:
-            if (err.name or "").split(".")[0] != "sel":
+        except ImportError as err:
+            if isinstance(err, ModuleNotFoundError) and (err.name or "").split(".")[0] != "sel":
                 raise Refused(f"sel was found but needs the python package {err.name}")
             for name in [m for m in sys.modules if m.split(".")[0] == "sel"]:
-                del sys.modules[name]           # some other package of that name
+                del sys.modules[name]           # some other package or folder of that name
             return None
 
     named = os.environ.get("SEL_PYTHON_SRC")
@@ -91,7 +93,9 @@ def survives(text):
 def hoist(tree, N, settled, numbers, q, first):
     """Hand every function its numbers in a list, q[first], q[first + 1], ..., which sel2metal can neither round nor
     fold together, and keep them here in full. settled: {name: value} of the numbers the file defines.
-    numbers, {value: place in q}, is filled in."""
+    numbers, {value: place in q}, is filled in.
+
+    To remove, with survives() and the check in read_steps, once sel2metal prints numbers in full."""
     takes = {d.name for d in tree if isinstance(d, N.Def) and d.params}
     everyone = N.Name(q)
 
@@ -209,6 +213,8 @@ def read_steps(text, params, values):
             return args[0]
         if op == "Pow" and args[1][0] == "num":
             p = args[1][1]
+            if p == 0.0:
+                return ("num", 1.0)
             if p == 1.0:
                 return args[0]
             if p == 0.5:
@@ -221,6 +227,9 @@ def read_steps(text, params, values):
                 return whole if p > 0 else add("Div", [("num", 1.0), whole])
             if p == -1.0:
                 return add("Div", [("num", 1.0), args[0]])
+            if p == int(p):
+                raise Refused(f"it takes the power {p:g}, and shaders have no whole powers above 64 of a negative number; "
+                              "take it in two goes, as in (x^10)^7")
         key = (op, tuple(args))
         if key not in seen:
             steps.append((op, args))
@@ -269,6 +278,18 @@ def read_steps(text, params, values):
 
 # ---- each step: worked out in python, then as written in javascript, glsl and wgsl ------------------------------------
 
+# Shaders lose the small values of these: exp(x) - 1 has nothing left of an x of 1e-7. So near 0 they are series.
+EXPM1 = "{0} * (1.0 + {0} / 2.0 * (1.0 + {0} / 3.0 * (1.0 + {0} / 4.0 * (1.0 + {0} / 5.0 * (1.0 + {0} / 6.0 * (1.0 + {0} / 7.0))))))"
+HALF = "({0} / (2.0 + {0}))"
+LOG1P = f"2.0 * {HALF} * (1.0 + {HALF} * {HALF} * (1.0 / 3.0 + {HALF} * {HALF} * (0.2 + {HALF} * {HALF} * (1.0 / 7.0 + {HALF} * {HALF} / 9.0))))"
+TANH = "{0} * (1.0 - {0} * {0} * (1.0 / 3.0 - {0} * {0} * (2.0 / 15.0 - {0} * {0} * (17.0 / 315.0 - {0} * {0} * 62.0 / 2835.0))))"
+
+
+def near(size, series, far):
+    """The series below that size and the other above it, in glsl and in wgsl."""
+    return (f"(abs({{0}}) < {size} ? {series} : {far})", f"select({far}, {series}, abs({{0}}) < {size})")
+
+
 def rem(a, b):
     return a - b * math.floor(a / b) if math.isinf(b) else a % b
 
@@ -282,10 +303,10 @@ OPS = {   # op: (python, js, glsl, wgsl); a js of None is the same as glsl
     "Sin": (math.sin, "Math.sin({0})", "sin({0})", "sin({0})"),
     "Cos": (math.cos, "Math.cos({0})", "cos({0})", "cos({0})"),
     "Exp": (math.exp, "Math.exp({0})", "exp({0})", "exp({0})"),
-    "Expm1": (math.expm1, "Math.expm1({0})", "(exp({0}) - 1.0)", "(exp({0}) - 1.0)"),
+    "Expm1": (math.expm1, "Math.expm1({0})", *near(0.5, EXPM1, "exp({0}) - 1.0")),
     "Log": (math.log, "Math.log({0})", "log({0})", "log({0})"),
-    "Log1p": (math.log1p, "Math.log1p({0})", "log(1.0 + {0})", "log(1.0 + {0})"),
-    "Tanh": (math.tanh, "Math.tanh({0})", "tanh({0})", "tanh({0})"),
+    "Log1p": (math.log1p, "Math.log1p({0})", *near(0.5, LOG1P, "log(1.0 + {0})")),
+    "Tanh": (math.tanh, "Math.tanh({0})", *near(0.25, TANH, "tanh(clamp({0}, -20.0, 20.0))")),   # past 44 some cards give 0
     "Sigmoid": (lambda a: 1 / (1 + math.exp(-a)), "1 / (1 + Math.exp(-{0}))", "1.0 / (1.0 + exp(-{0}))", "1.0 / (1.0 + exp(-{0}))"),
     "Relu": (lambda a: max(a, 0.0), "Math.max({0}, 0)", "max({0}, 0.0)", "max({0}, 0.0)"),
     "Sqrt": (math.sqrt, "Math.sqrt({0})", "sqrt({0})", "sqrt({0})"),
@@ -312,15 +333,6 @@ def work_out(op, args):
         return float(OPS[op][0](*args))
     except (ValueError, ZeroDivisionError, OverflowError):
         return math.nan
-
-
-def run_steps(fn, point):
-    params, steps, result = fn
-    got = {}
-    value = lambda v: v[1] if v[0] == "num" else point[v[1]] if v[0] == "arg" else got[v[1]]
-    for i, op, args in steps:
-        got[i] = work_out(op, [value(a) for a in args])
-    return value(result)
 
 
 def number(x, lang):
@@ -386,31 +398,78 @@ def write_number(name, value, lang, part):
 
 # ---- sel has the last word ------------------------------------------------------------------------------------------
 
-def agree(program, fns):
-    """Compare with sel, relative however small the value, at points of several sizes. Where sel has no number nor do we."""
-    seed, asked, mine = 7, [], []
-    for name, fn in fns.items():
-        for k in range(POINTS):
-            point = []
-            for _ in fn[0]:
-                seed = (seed * 1103515245 + 12345) % 2147483648
-                point.append(round((seed / 2147483648 * 2 - (1 if k % 2 else 0)) * (1, 10, 100)[k % 3], 3))
-            asked.append(f"{name}({', '.join(map(repr, point))})")
-            mine.append(run_steps(fn, point))
+def points(params, ranges, seed):
+    """Where to try a function: over the range the .sel states for a parameter, else at values of several sizes."""
+    out = []
+    for k in range(POINTS):
+        point = []
+        for p in params:
+            seed = (seed * 1103515245 + 12345) % 2147483648
+            u = seed / 2147483648
+            lo, hi = ranges.get(p, ((-1, 1) if k % 2 else (0, 2)))
+            size = 1 if p in ranges else (1, 10, 100)[k % 3]
+            point.append(float(f"{(lo + (hi - lo) * u) * size:.6g}"))
+        out.append(point)
+    return out
+
+
+def run_js(js, asked):
+    """Run the javascript that is about to be written. asked: [(name, point)]."""
+    node = shutil.which("node")
+    if not node:
+        raise Refused("node not found on the path; the javascript is run before it is written")
+    with tempfile.TemporaryDirectory() as tmp:
+        (pathlib.Path(tmp) / "part.mjs").write_text(js, encoding="utf-8")
+        (pathlib.Path(tmp) / "run.mjs").write_text(
+            'import * as made from "./part.mjs"; import { readFileSync } from "node:fs";\n'
+            'for (const [name, p] of JSON.parse(readFileSync(0, "utf8"))) console.log(String(p ? made[name](...p) : made[name]));\n')
+        run = subprocess.run([node, pathlib.Path(tmp) / "run.mjs"], input=json.dumps(asked), capture_output=True, text=True)
+    if run.returncode:
+        raise Refused("node cannot run the javascript: " + next((x for x in run.stderr.splitlines() if "Error" in x), "no reason given"))
+    return [float(x.replace("Infinity", "inf")) for x in run.stdout.split()]
+
+
+def agree(program, wanted, settled, ranges, js):
+    """Compare the finished javascript with sel, relative however small the value. A point where neither has a number
+    shows nothing, so each function needs one where both do."""
+    asked = [(name, None) for name in settled]
+    for i, (name, params) in enumerate(wanted.items()):
+        if params:
+            asked += [(name, p) for p in points(params, ranges, 7 + i)]
+    mine = run_js(js, asked)
+    calls = [name if p is None else f"{name}({', '.join(map(repr, p))})" for name, p in asked]
     # one function at a time: a list of thousands of calls takes sel far longer than many short lists
     theirs = []
-    for i in range(0, len(asked), 60):
-        got = program.eval("[" + ", ".join(f"1.0 * {a}" for a in asked[i:i + 60]) + "]")
-        theirs += [float(x) for x in got.reshape(-1)]
-    for a, m, s in zip(asked, mine, theirs):
-        both_nothing = not math.isfinite(m) and not math.isfinite(s)
-        if not both_nothing and not abs(m - s) <= AGREE * max(abs(s), 1e-300) and not cancels(m, s):
+    for i in range(0, len(calls), 60):
+        got = program.eval("[" + ", ".join(f"1.0 * {a}" for a in calls[i:i + 60]) + "]")
+        theirs += [float(x.real) if x.imag == 0 else math.nan for x in got.reshape(-1)]     # (-2)^0.5 is no number here
+    if len(mine) != len(calls):
+        raise Refused(f"node gave {len(mine)} values for {len(calls)} calls")
+    shown = set()
+    for (name, _), a, m, s in zip(asked, calls, mine, theirs):
+        if math.isfinite(m) and math.isfinite(s):
+            shown.add(name)
+            if not abs(m - s) <= AGREE * abs(s):
+                raise Refused(f"{a} is {m!r} here and {s!r} in sel")
+        elif math.isfinite(m) or math.isfinite(s):
             raise Refused(f"{a} is {m!r} here and {s!r} in sel")
+    for name in wanted:
+        if name not in shown:
+            raise Refused(f"{name} has no value at any point it was tried at, so nothing was checked; say where it has, "
+                          f"with a line  -- compile: range {(wanted[name] or ['x'])[0]} from to")
     return len(asked)
 
 
-def cancels(m, s):
-    return abs(m) < 1e-12 and abs(s) < 1e-12       # both nothing but rounding left over from larger numbers
+def read_range(words, everyone):
+    """range x from to"""
+    try:
+        name, lo, hi = words[1], float(words[2]), float(words[3])
+        assert len(words) == 4 and math.isfinite(lo) and math.isfinite(hi) and lo < hi
+    except (IndexError, ValueError, AssertionError):
+        raise Refused(f"'-- compile: {' '.join(words)}' is not a range; write  -- compile: range x from to")
+    if name not in everyone:
+        raise Refused(f"'-- compile: range {name}' names no parameter of a function here")
+    return name, (lo, hi)
 
 
 def main():
@@ -420,6 +479,8 @@ def main():
     a = ap.parse_args()
     if not re.fullmatch(r"[a-z][a-z0-9]*(_[a-z0-9]+)*", a.part):
         raise Refused(f"a part's name is small letters, digits and single _, so that it can start a name in a shader; not {a.part}")
+    if a.part.split("_")[0] in ("gl", "webgl"):
+        raise Refused(f"shaders keep names that start with gl_ and webgl_ for themselves; call {a.part} something else")
     src = a.root / "sel" / f"{a.part}.sel"
     if not src.exists():
         raise Refused(f"there is no {src}")
@@ -435,23 +496,37 @@ def main():
     text = raw.decode("utf-8")
     asks = [w.split() for w in re.findall(r"^\s*--\s*compile:\s*(.*)$", text, re.M)]
     for words in asks:
-        if words != ["wgsl"] and words[:1] != ["skip"]:
-            raise Refused(f"'-- compile: {' '.join(words)}' is not understood; there are 'wgsl' and 'skip name ...'")
+        if words != ["wgsl"] and words[:1] not in (["skip"], ["range"]):
+            raise Refused(f"'-- compile: {' '.join(words)}' is not understood; there are 'wgsl', 'skip name ...' and 'range x from to'")
     skip = {n for words in asks if words[0] == "skip" for n in words[1:]}
 
-    tree = sel.parse(text)
+    try:
+        tree = sel.parse(text)
+    except Exception as err:
+        if type(err).__name__ not in ("ParseError", "LexError"):
+            raise
+        raise Refused(f"{src.name}: {str(err).splitlines()[0]}")
     defs = [d for d in tree if isinstance(d, N.Def)]
     if skip - {d.name for d in defs}:
         raise Refused(f"'-- compile: skip' names what is not there: {', '.join(sorted(skip - {d.name for d in defs}))}")
     left = [d.name for d in defs if d.name in skip or (d.params is None and chooses(d.body, N))]
+    for d in defs:
+        if d.name not in left and isinstance(d.body, N.Lambda):
+            raise Refused(f"{d.name} is a function without its parameters; write  {d.name}({', '.join(d.body.params)}) = ...")
+        if d.name not in left and chooses(d.body, N) | chooses(d.where, N):
+            raise Refused(f"{d.name} makes a choice with @, which is not compiled; leave it out with a line  -- compile: skip {d.name}")
     wanted = {d.name: list(d.params or ()) for d in defs if d.name not in left}
+    ranges = dict(read_range(w, {p for ps in wanted.values() for p in ps}) for w in asks if w[0] == "range")
     if not wanted:
         raise Refused(f"{src} defines no function or number to compile")
 
     program = sel.load(src)
     settled = {}
     for name in [n for n, params in wanted.items() if not params]:
-        value = program.eval(name)
+        try:
+            value = program.eval(name)
+        except Exception as err:
+            raise Refused(f"sel cannot work out {name}: {(str(err).splitlines() or [type(err).__name__])[0]}")
         if getattr(value, "shape", ()) != ():
             raise Refused(f"{name} is not one number; leave it out with a line  -- compile: skip {name}")
         settled[name] = float(value)
@@ -462,7 +537,6 @@ def main():
     first = max(map(len, wanted.values()))
     source = printer.to_ascii(hoist(tree, N, settled, numbers, q, first))
     fns = lower(binary, source, {n: params for n, params in wanted.items() if params}, numbers, q, first)
-    count = agree(program, fns)
     fns = {n: fns[n] if n in fns else ([], [], ("num", settled[n])) for n in wanted}
 
     info = subprocess.run([binary, "info"], capture_output=True, text=True).stdout
@@ -481,7 +555,9 @@ def main():
         return out
 
     js = "\n\n".join(written(JS).values())
-    files = {f"{a.part}.mjs": head + "\n" + (JS_MOD + "\n\n" if " mod(" in js else "") + js + "\n"}
+    js = head + "\n" + (JS_MOD + "\n\n" if " mod(" in js else "") + js + "\n"
+    count = agree(program, wanted, settled, ranges, js)
+    files = {f"{a.part}.mjs": js}
     for lang, ext in ((GLSL, "glsl"), (WGSL, "wgsl")):
         if lang == GLSL or ["wgsl"] in asks:
             body = ",\n\n".join(f"{name}: `{code}`" for name, code in written(lang).items())

@@ -1,5 +1,5 @@
 // Written by engine/tools/compile_sel.py. Do not edit: change sel/sample.sel and run it again.
-// sha256 of sel/sample.sel: d57df274a55a192ac0a67af96afbefdfda2e168eb23637ee9bd6c2e45e4ebcf2
+// sha256 of sel/sample.sel: c9b0741a2e3a7834054b69c98f092f3eae0b3d07b317c7a8eee584d698b91c53
 // sel 1.3.0, sel2metal 0.2.0
 
 const mod = (a, b) => { const r = a % b; return r !== 0 && r < 0 !== b < 0 ? r + b : r; };
@@ -88,4 +88,22 @@ export function speed(u, w) {
   const $3 = $2 + 1e-09;
   const $4 = Math.sqrt($3);
   return $4;
+}
+
+export function small(a) {
+  const $0 = Math.expm1(a);
+  const $1 = a * a;
+  const $2 = Math.log1p($1);
+  const $3 = 2 * $2;
+  const $4 = $0 + $3;
+  const $5 = Math.tanh(a);
+  const $6 = 3 * $5;
+  const $7 = $4 + $6;
+  return $7;
+}
+
+export function past(far) {
+  const $0 = far - 5000;
+  const $1 = Math.log($0);
+  return $1;
 }
