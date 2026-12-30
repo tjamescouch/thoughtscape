@@ -124,7 +124,7 @@ const REST = calm ? 14 : 5, state = world.add("cannon", (random) => {
     if (big) effects.mushroom([x, y, z], 110); else effects.blast([x, y + 2, z], 15);
     effects.shake([x, y, z], big ? 3 : 1.6);
     pieces?.shown.stop();
-    const n = 90, p = { count: n, position: new Float64Array(3 * n), velocity: new Float64Array(3 * n), dragPerMass: new Float64Array(n), bounce: new Float64Array(n), landed: new Uint8Array(n), size: new Float64Array(n) };
+    const n = calm ? 30 : 90, p = { count: n, position: new Float64Array(3 * n), velocity: new Float64Array(3 * n), dragPerMass: new Float64Array(n), bounce: new Float64Array(n), landed: new Uint8Array(n), size: new Float64Array(n) };
     for (let i = 0; i < n; i++) {
       const a = chips.range(0, 2 * Math.PI), out = chips.range(3, 21), size = chips.range(0.5, 1.7);
       p.position.set([x, y + 1, z], 3 * i); p.velocity.set([out * Math.cos(a), chips.range(12, 32), out * Math.sin(a)], 3 * i);

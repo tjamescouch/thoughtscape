@@ -8,7 +8,7 @@ import * as s from "./gen/effects.mjs";
 
 // How many puffs of smoke each effect may have at once. While all are in use no more are made: one that went while it
 // could be seen would flicker.
-const PUFFS = { blast: 360, burst: 60, mushroom: 330, steam: 150, smoke: 220, dressCrater: 90 };
+const PUFFS = { blast: 360, burst: 60, mushroom: 330, steam: 150, smoke: 440, dressCrater: 240 };
 const SPARKS = 160, BEAMS = 16, TRAILS = 24, POINTS = 640, RINGS = 6, GLOWS = 6, MARKS = 24, SMOULDER = 6, SHAKES = 4;
 const NAMES = ["blast", "burst", "mushroom", "beam", "shake", "steam", "smoke", "trail", "showPieces", "dressCrater", "glow", "rotor"];
 const GAP = 1, HARDLY = 0.12;                                // seconds from one bright fire to the next, and how bright one between is
@@ -48,7 +48,7 @@ export function makeEffects(stage, { wind, ground, random, calm = false }) {
     if (puffs[i] && clock - puffs[i].born < 0.9 * puffs[i].life) return;
     pool.next = (pool.next + 1) % pool.size;
     pool.until = Math.max(pool.until, clock + life);
-    puffs[i] = { name, centre: [...at], velocity: [...velocity], air: null, was: [...at], now: [...at], size, life, born: clock, tint, thick, heat, soak, lift, how, seen, grown, seed, turn };
+    puffs[i] = { name, centre: [...at], velocity: [...velocity], air: null, was: [...at], now: [...at], size, life, born: clock, tint, thick: calm ? 0.4 * thick : thick, heat, soak, lift, how, seen, grown, seed, turn };
     const p = puffs[i];
     if (how) { how(0, p.now); for (let k = 0; k < 3; k++) p.was[k] = p.now[k] += p.centre[k]; }
   }
@@ -165,13 +165,14 @@ export function makeEffects(stage, { wind, ground, random, calm = false }) {
     const { range } = streams.steam;
     return keep("steam", { step(t, dt) { emit(this, rate, dt, () => puff("steam", { at: [at[0], at[1], at[2]], velocity: [range(-0.4, 0.4), range(4, 6), range(-0.4, 0.4)], size: range(2.6, 4.2), life: range(4, 6), tint: STEAM, thick: 0.6, lift: 2.2, soak: 0.6 })); } });
   };
+  // many thin puffs and not a few thick ones, which would darken what is behind them one after another, and flicker
   const smoking = (name, at, size, rate, thick) => (one, dt) => {
     const { range } = streams[name];
-    emit(one, rate, dt, () => puff(name, { at: [at[0] + range(-0.2, 0.2) * size, at[1], at[2] + range(-0.2, 0.2) * size], velocity: [0, range(1, 2), 0], size: size * range(0.8, 1.25), life: range(4.5, 7), tint: SMOKE.map((v) => v * range(0.8, 1.5)), thick, lift: range(1.4, 2.2), soak: 1 }));
+    emit(one, rate, dt, () => puff(name, { at: [at[0] + range(-0.2, 0.2) * size, at[1], at[2] + range(-0.2, 0.2) * size], velocity: [0, range(1, 2), 0], size: size * range(0.8, 1.25), life: range(4.5, 7), tint: SMOKE.map((v) => v * range(0.8, 1.5)), thick: calm ? 0.45 * thick : thick, lift: range(1.4, 2.2), soak: 1 }));
   };
   parts.smoke = (at, size, seconds) => {
     place("smoke", at); above0("smoke's size", size); above0("smoke's seconds", seconds);
-    const more = smoking("smoke", at, 1.5 * size, 8, 0.7);
+    const more = smoking("smoke", at, 1.5 * size, 18, 0.4);
     return keep("smoke", { step(t, dt) { if (t - this.born >= seconds) lasting.delete(this); else more(this, dt); } });
   };
 
@@ -227,7 +228,7 @@ export function makeEffects(stage, { wind, ground, random, calm = false }) {
   let marks = [];                                            // the craters' burnt marks, the newest last
   parts.dressCrater = (x, z, radius, depth) => {
     numbers("a crater's place", x, z); above0("a crater's radius", radius); numbers("a crater's depth", depth);
-    const at = [x, ground.height(x, z), z], mark = { at, radius, born: clock, seed: streams.dressCrater.range(0, 1), smoke: smoking("dressCrater", at, 0.13 * radius + 0.6, 2, 0.5), owed: 0, version: ground.version, mesh: null };
+    const at = [x, ground.height(x, z), z], mark = { at, radius, born: clock, seed: streams.dressCrater.range(0, 1), smoke: smoking("dressCrater", at, 0.13 * radius + 0.6, 6, 0.2), owed: 0, version: ground.version, mesh: null };
     marks.push(mark);
     const gone = (m) => { marks = marks.filter((o) => o !== m); drop(m); };
     if (marks.length > MARKS) gone(marks[0]);

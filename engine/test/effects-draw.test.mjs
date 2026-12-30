@@ -63,11 +63,12 @@ describe("effects, drawn", { skip: noChrome }, () => {
   };
 
   for (const [what, options] of Object.entries({ "from 60 m": {}, "from close by": { camera: [0, 5, 22], target: [0, 6, 0] }, "for less motion": { calm: true } })) {
-    test(`a storm of every effect at once flashes at most twice a second, ${what}`, async (t) => {
+    const most = options.calm ? 1 : 2;
+    test(`a storm of every effect at once flashes at most ${most === 1 ? "once" : "twice"} a second, ${what}`, async (t) => {
       const p = await page(t, options), seen = await storm(p);
       console.log(what, JSON.stringify(seen));
       assert.ok(seen.frames >= 300);
-      assert.ok(seen.rate <= 2 && seen.red <= 2, `${seen.rate} flashes a second, ${seen.red} of red`);
+      assert.ok(seen.rate <= most && seen.red <= most, `${seen.rate} flashes a second, ${seen.red} of red`);
       assert.ok(seen.whole < 0.15, `the whole picture changes by ${seen.whole}`);
       assert.deepEqual(p.problems, []);
     });

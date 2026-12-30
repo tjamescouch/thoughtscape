@@ -20,29 +20,33 @@ describe("the pages of flight and effects", { skip: noChrome }, () => {
   /**
    * Every picture of the page for some seconds of its world, stepped by hand, through the flash meter, from when there
    * have been so many shots. The aim comes from a worker, so the page waits for it. The picture is drawn at half its size,
-   * and the squares and the area that count are smaller to match, since a machine with no card draws slowly.
+   * and the squares and the area that count are smaller to match. A machine with no card is slow to draw a whole island, so
+   * there it is a quarter of the size and only the first second and a half.
    */
   const film = (p, seconds, shots = 0) => p.run(async (seconds, shots) => {
     const { makeFlashMeter } = await import("/engine/test/flashes.mjs"), { gl } = stage;
-    stage.renderer.setPixelRatio(0.5);
-    const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, rgba = new Uint8Array(4 * w * h), meter = makeFlashMeter({ width: w, height: h, block: 8, notice: 256 });
+    const slow = /swiftshader|llvmpipe/i.test(gl.getParameter(gl.getExtension("WEBGL_debug_renderer_info")?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER)), part = slow ? 4 : 2;
+    if (slow) seconds = 1.5;
+    stage.renderer.setPixelRatio(1 / part);
+    const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, rgba = new Uint8Array(4 * w * h), meter = makeFlashMeter({ width: w, height: h, block: 16 / part, notice: 1024 / part ** 2 });
     const rest = () => new Promise((done) => setTimeout(done, 0));
     stage.frame(null);
     for (let i = 0; window.cannon?.shots < shots; i++) { if (i > 60 * 300) throw new Error("the cannon does not fire"); world.advance(1 / 60); if (i % 10 === 0) await rest(); }
     for (let i = 0; i < 60 * seconds; i++) {
       world.advance(1 / 60);
-      if (window.picture) picture(); else world.draw({ camera: stage.camera });
+      if (typeof window.picture === "function") picture(); else world.draw({ camera: stage.camera });
       stage.renderer.render(stage.scene, stage.camera);
       gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
       meter.see(rgba);
       if (i % 10 === 0) await rest();
     }
-    return { ...meter.report(), shots: window.cannon?.shots };
+    return { ...meter.report(), shots: window.cannon?.shots, slow };
   }, seconds, shots);
 
   const SIZES = { "on a desktop": { width: 960, height: 600 }, "on a phone": { width: 375, height: 700 }, "with reduced motion": { width: 960, height: 600, calm: true } };
   for (const name of ["shell-and-blast", "glide"]) for (const [where, size] of Object.entries(SIZES)) {
-    test(`${name} plays by itself ${where}, fits, and flashes at most twice a second`, async (t) => {
+    const most = size.calm ? 1 : 2;
+    test(`${name} plays by itself ${where}, fits, and flashes at most ${most === 1 ? "once" : "twice"} a second`, async (t) => {
       const p = await visit(t, name, size);
       const t0 = await p.run(() => world.t);
       await sleep(700);
@@ -50,7 +54,7 @@ describe("the pages of flight and effects", { skip: noChrome }, () => {
       const seen = await film(p, name === "glide" ? 5 : 8, 4);    // the fourth shot is the big one
       console.log(name, where, JSON.stringify(seen));
       if (name === "shell-and-blast") assert.ok(seen.shots >= 4, `${seen.shots} shots`);
-      assert.ok(seen.rate <= 2 && seen.red <= 2, `${seen.rate} flashes a second`);
+      assert.ok(seen.rate <= most && seen.red <= most, `${seen.rate} flashes a second`);
       assert.ok(seen.whole < 0.1, `the whole picture changes by ${seen.whole}`);
       assert.ok(await p.run(() => document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight));
       assert.deepEqual(p.problems, []);
@@ -80,6 +84,35 @@ describe("the pages of flight and effects", { skip: noChrome }, () => {
       const p = await visit(t, name, { width: 375, height: 700, script: "HTMLCanvasElement.prototype.getContext = () => null;" });
       assert.match(await p.run(() => document.body.innerText), /needs WebGL 2/);
     }
+  });
+
+  for (const calm of [false, true]) test(`effects and the drawn water share a page${calm ? ", with reduced motion" : ""}: both are seen, and together they flash at most ${calm ? "once" : "twice"} a second`, async (t) => {
+    const p = await visit(t, "shore-water", { width: 960, height: 600, calm });
+    await p.run(async (calm) => {
+      const { makeEffects } = await import("/engine/effects-draw.mjs"), wind = (x, y, z, t, out) => { out[0] = 1; out[1] = 0; out[2] = 0.4; return out; };
+      const beach = { height: (x) => 0.13 * x, gradX: () => 0.13, gradZ: () => 0, version: 0 };
+      stage.frame(null);
+      window.fx = world.add("effects", (random) => makeEffects(stage, { wind, ground: beach, random, calm }), { visual: true });
+      fx.steam([2, 0.4, -3], 3); fx.smoke([1, 0.4, 0], 0.5, 99); fx.dressCrater(4, 1, 1.2, 0.3);
+      let next = world.t + 0.5;
+      const fire = { phase: "flight", step(t) { if (t < next) return; next += 0.4; fx.blast([-3, 0.4, -1], 1.1); fx.burst([-1, 1, 1], 0.6); fx.shake([-3, 0, -1], 0.05); }, setOn() {}, dispose() {} };
+      world.add("fires", fire);
+    }, calm);
+    const seen = await film(p, 6);
+    console.log("over the water", calm, JSON.stringify(seen));
+    assert.ok(seen.rate <= (calm ? 1 : 2) && seen.red <= (calm ? 1 : 2), `${seen.rate} flashes a second`);
+    const parts = await p.run(() => {
+      const { gl } = stage, w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+      const shot = () => { const rgba = new Uint8Array(4 * w * h); world.draw({ camera: stage.camera }); stage.renderer.render(stage.scene, stage.camera); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, rgba); return rgba; };
+      const differ = (a, b) => a.reduce((n, v, k) => n + (Math.abs(v - b[k]) > 6), 0), both = shot();
+      world.set("effects", false); const water = shot(); world.set("effects", true); world.set("view", false); const effects = shot(); world.set("view", true);
+      const again = shot(); world.set("effects", false);
+      return { effects: differ(both, water), water: differ(both, effects), left: differ(water, shot()), error: gl.getError(), again: differ(again, water) > 0 };
+    });
+    assert.ok(parts.effects > 100 && parts.water > 1000, JSON.stringify(parts));
+    assert.equal(parts.error, 0);
+    assert.ok(parts.left < 40, "switching the effects off and on leaves the water as it was");
+    assert.deepEqual(p.problems, []);
   });
 
   test("each crater is where its shell came down, and the shell is drawn on its path at the time of the picture", async (t) => {

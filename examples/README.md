@@ -46,8 +46,8 @@ the island a shore.
 What it shows: **the shell lands where the aim said it would, through the wind it flies in.** A small
 cannon picks a place, `@` finds the elevation, bearing and speed that hit it, and the shell flies.
 Where it comes down there is a blast, stones that bounce and lie still, and a crater you could walk
-into. Every fourth shot is a big one. Nothing on the page flashes more than twice a second, and with
-reduced motion there are no sparks, no shake and much less light.
+into. Every fourth shot is a big one. Nothing on the page flashes more than twice a second, or once
+with reduced motion, where there are also no sparks, no shake and much less light.
 
 [Its spec](../owl/components/flight-and-effects.md) · [run it](#running-one)
 
