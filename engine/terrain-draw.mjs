@@ -464,18 +464,17 @@ export function makeTerrainView(stage, ground, { biome, sun, shade, water } = {}
       follow();
       const spent = mesh.build(changed);
       if (spent) highStale = true;
-      if (!next && effects.refine && mesh.side < top) { next = makeMesh(RUNGS[RUNGS.indexOf(mesh.side) + 1]); catchUp = 0; }
+      if (!next && effects.refine && mesh.side < top) { next = makeMesh(RUNGS[RUNGS.indexOf(mesh.side) + 1]); catchUp = changed; }
       if (next) {
         next.build(Math.max(1, POINTS - spent));
         if (next.whole) {
           // whole, but the ground may have changed since a row was worked out. It is shown only once nothing is left to do,
-          // and may do more in each step it falls short, so that ground that never stops changing cannot put it off for ever
-          catchUp += changed;
+          // and may do a little more after each step it falls short, so that ground that never stops changing cannot put it off for ever
           if (next.build(catchUp) < catchUp) {
             const m = next;
             next = null;
             show(m);
-          }
+          } else catchUp += changed / 4;
         }
       }
       if (effects.plants) plants.grow();
