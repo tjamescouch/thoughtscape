@@ -16,4 +16,4 @@ game engine where worlds described in plain-english owl specifications become se
 
 see [constraints.md](constraints.md)
 
-[unclear: the root, `engine/` and `examples/kite/` each hold a `product.md` that says much of this again. which is the source, those three or `owl/`?]
+`owl/` is the source of truth for the engine and its examples. `product.md` at the root, in `engine/` and in `examples/kite/` are each one line pointing here, and the readmes link here [not-implemented: the three files are still older specs, and the readmes still link to them]
