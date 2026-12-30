@@ -24,6 +24,16 @@ describe("in a browser", { skip: noChrome }, () => {
     await other.close();
   });
 
+  test("if only the page crashes, its test fails at once too, and the browser goes on", { timeout: 20000 }, async () => {
+    const p = await browser.open(), waits = p.run(() => new Promise(() => {}));
+    await Promise.all([assert.rejects(waits, /the page crashed/), assert.rejects(p.call("Page.crash"), /the page crashed/)]);
+    await assert.rejects(p.run(() => 1), /the page crashed/);
+    await p.close();
+    const q = await browser.open();
+    assert.equal(await q.run(() => 1 + 1), 2);
+    await q.close();
+  });
+
   // ---- gpu.mjs ----
   const withGpu = async (t) => {
     const p = await page(t);
