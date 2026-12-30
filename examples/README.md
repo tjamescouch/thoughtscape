@@ -41,6 +41,18 @@ the island a shore.
 
 [Its spec](../owl/components/terrain.md) · [run it](#running-one)
 
+## cameras — ways to look at a world
+
+What it shows: **a camera that never goes under, never jumps and never decides anything.** A director
+films a drone, a cart and a few blocks on an island, each for some seconds. A cut melts from one picture
+into the next, and with reduced motion the camera stands still while things go by.
+
+[Its spec](../owl/components/view.md) · [run it](#running-one)
+
+![Four views of one place: six blocks on a sandy island from above, a red cart from behind, a drone over the shore, and the blocks from the eyes of somebody who stands in the sand](images/04_cameras.jpg)
+
+*The keys 2, 4, 3 and 6: orbit, chase, follow and walk.*
+
 ## running one
 
 ```bash
@@ -53,6 +65,9 @@ Then open http://localhost:5393/examples/kite/. Walk with the arrow keys, change
 The same server has the island at http://localhost:5393/examples/island-terrain/. Drag to look around
 and fly with `WASD` or the arrow keys. Add `?biome=` and one of `beach`, `desert`, `jungle`,
 `volcanic`, `arctic` or `martian`, or `?seed=` and a number for another island.
+
+And the cameras at http://localhost:5393/examples/cameras/. Keys `1` to `7` are the director, orbit,
+follow, chase, the drone's own view, walk and a side view. `C` looks straight ahead again.
 
 To see whether your machine draws the kite smoothly, open http://localhost:5393/examples/kite/?speed and
 wait about 25 seconds.

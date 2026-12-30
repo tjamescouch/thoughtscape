@@ -58,14 +58,14 @@ describe("the cameras", () => {
       let now = 0;
       const wave = (x, z) => 3 * Math.sin(x / 11 + now) * Math.cos(z / 17) + 1, water = { surface: (x, z) => Math.max(ground.height(x, z), wave(x, z)) };
       const shake = (out) => { for (let k = 0; k < 3; k++) out[k] = random.range(-4, 4); return out; };
-      for (const [which, target] of [["orbit", [0, 5, 0]], ["follow", car], ["chase", car], ["chase", shell], ["drone", car], ["walk", undefined], ["side", car], ["side", { at: [0, 8, 0], size: 12 }], ["director", [car, shell, { at: [30, 9, 6], size: 9 }]]]) for (const fps of [23, 60, 144]) {
+      for (const [which, target] of [["orbit", [0, 5, 0]], ["follow", car], ["chase", car], ["chase", shell], ["drone", car], ["walk", undefined], ["side", car], ["side", { at: [0, 8, 0], size: 12 }], ["director", [car, shell, { at: [30, 9, 6], size: 9 }]]]) for (const [fps, shaken] of [[23, true], [60, false], [60, true], [144, false]]) {
         const stage = makeStandIn(), { camera, controls } = stage;
         controls.update = () => {                              // somebody who drags as they please, mostly down
           const by = [0, 1, 2].map(() => random.range(-3, 3));
           camera.position.set(camera.position.x + by[0], camera.position.y + by[1] - 1.5, camera.position.z + by[2]);
           if (random.next() < 0.3) controls.target.set(controls.target.x + by[2], controls.target.y - 1, controls.target.z + by[0]);
         };
-        const run = film({ ground, water, shake }, { fps, seconds: 0, stage, before: (c) => c.mode(which, target) });
+        const run = film({ ground, water, shake: shaken ? shake : undefined }, { fps, seconds: 0, stage, before: (c) => c.mode(which, target) });
         run.run(8, (t) => {
           now = t;
           if (!run.shots.length) return;
@@ -96,7 +96,8 @@ describe("the cameras", () => {
 
   test("with less motion nothing shakes, a camera stands still between cuts, and those are seldom", () => {
     calmly();
-    const shake = (out) => { out[0] = out[1] = out[2] = 1; return out; };
+    let n = 0;
+    const shake = (out) => { out[0] = out[1] = out[2] = n++ % 2; return out; };
     for (const [which, target] of [["follow", car], ["chase", car], ["chase", shell], ["drone", car], ["side", car], ["director", [car, shell, { at: [0, 8, 0], size: 12 }]]]) {
       const { shots } = film({ ground: town, shake }, { seconds: 60, before: (c) => c.mode(which, target) }), { turn, speed } = restless(shots);
       assert.ok(speed < 1e-6, `${which} moves at ${speed} m/s`);
@@ -135,11 +136,15 @@ describe("the cameras", () => {
       const { shots } = film({ ground: town }, { seconds: 1, before: (c) => c.mode("side", { at: [x, roll(x, z) + tall / 2, z], size: w * 1.5 }) });
       assert.ok(clear(shots.at(-1), w * 1.5 * 1.2), `the block at ${x}, ${z}`);
     }
-    const lane = (t, out) => { out[0] = -60 + 6 * t; out[2] = 27 + 2 * Math.sin(t / 3); out[1] = roll(out[0], out[2]) + 1.2; };
-    const { shots } = film({ ground: town }, { seconds: 20, before: (c) => c.mode("side", lane) });
+    const lane = (t, out) => { out[0] = -60 + 3 * t; out[2] = -16 + Math.sin(t / 3); out[1] = roll(out[0], out[2]) + 1.2; };
+    const { shots } = film({ ground: town }, { seconds: 40, before: (c) => c.mode("side", lane) });
     let hidden = 0, most = 0;
     for (const s of shots.slice(5)) { hidden = clear(s, 1.3) ? 0 : hidden + dt; most = Math.max(most, hidden); }
-    assert.ok(most < 2.3, `out of sight for ${most} s`);
+    assert.ok(most > 0.9 && most < 2.3, `out of sight for ${most} s`);
+    // out of a gateway: what is behind it is wall, so the camera keeps close until there is room
+    const out = (t, at) => { at[0] = 9.5 + 4 * t; at[2] = 1; at[1] = roll(at[0], at[2]) + 1; }, chased = film({ ground: town }, { seconds: 1.5, before: (c) => c.mode("chase", out) }).shots.slice(5);
+    for (const { eye } of chased) assert.ok(!inside(eye) && eye[1] < 9, `${eye}`);
+    assert.ok(restless(chased).speed < 12);
   });
 
   test("someone on foot climbs a slope, and a wall stops them", () => {
