@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { biome } from "./biomes.mjs";
 
-const FLY = {                    // where each key goes: ahead, right, up. By place on the keyboard, whatever its letters
+const FLY = {                  // where each key goes: ahead, right, up. By place on the keyboard, whatever its letters
   KeyW: [1, 0, 0], ArrowUp: [1, 0, 0], KeyS: [-1, 0, 0], ArrowDown: [-1, 0, 0],
   KeyD: [0, 1, 0], ArrowRight: [0, 1, 0], KeyA: [0, -1, 0], ArrowLeft: [0, -1, 0],
   KeyE: [0, 0, 1], KeyQ: [0, 0, -1],
@@ -94,6 +94,41 @@ export function createStage(canvas) {
   });
   undo.push(() => lost?.remove());
 
+  // ---- a change of camera that melts, since a picture that jumps is a flash ----
+  let melting = null;
+  function endMelt() {
+    if (!melting) return;
+    scene.remove(melting.sheet);
+    melting.sheet.geometry.dispose(); melting.sheet.material.dispose(); melting.target.dispose();
+    melting = null;
+  }
+  function cut(seconds) {
+    if (lost || renderer.xr.isPresenting) return;
+    const { x, y } = renderer.getDrawingBufferSize(new THREE.Vector2()), was = renderer.getRenderTarget();
+    const target = new THREE.WebGLRenderTarget(x, y, { type: THREE.HalfFloatType, samples: 4 });
+    renderer.setRenderTarget(target);
+    renderer.render(scene, camera);                        // with what is left of the picture before it, if that still melts
+    renderer.setRenderTarget(was);
+    endMelt();
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+      uniforms: { was: { value: target.texture }, much: { value: 1 } }, transparent: true, depthTest: false, depthWrite: false,
+      vertexShader: "varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+      fragmentShader: "uniform sampler2D was; uniform float much; varying vec2 at;\nvoid main() {\n gl_FragColor = vec4(texture2D(was, at).rgb, much);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}",
+    }));
+    sheet.frustumCulled = false;
+    sheet.renderOrder = Infinity;
+    scene.add(sheet);
+    melting = { target, sheet, seconds, gone: 0 };
+  }
+  function melt(seconds) {
+    if (!melting) return;
+    const k = Math.min(1, melting.gone / melting.seconds);
+    if (k === 1) return endMelt();
+    melting.sheet.material.uniforms.much.value = 1 - k * k * (3 - 2 * k);
+    melting.gone += Math.min(seconds, 0.1);                // a slow frame does not turn it into a jump
+  }
+  undo.push(endMelt);
+
   let last = null;
   on(document, "visibilitychange", () => { last = null; });   // time spent hidden is not time a slow machine lost
 
@@ -111,9 +146,13 @@ export function createStage(canvas) {
         fit();
         fly(seconds);
         callback(seconds);
+        melt(seconds);
         renderer.render(scene, camera);
       }));
     },
+
+    /** Keep the picture as it is now, and let it melt into the next ones over so many seconds. Call it before the camera moves. */
+    cut,
 
     /** A target from gpu.mjs as a texture that three.js materials can sample. The target still owns it. */
     texture(target) {
