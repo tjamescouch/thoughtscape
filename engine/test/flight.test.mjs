@@ -1,0 +1,145 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { aimShell, flyShell, shellAt, stepDrone, stepPieces } from "../flight.mjs";
+import { makeRandom } from "../random.mjs";
+import { makeBreeze, makeHills } from "../../examples/hills.mjs";
+import { SHOTS } from "./shots.mjs";
+
+const flat = { height: () => 0, gradX: () => 0, gradZ: () => 0, version: 0 };
+const blow = (x, y, z) => (px, py, pz, t, out) => { out[0] = x; out[1] = y; out[2] = z; return out; };
+const still = blow(0, 0, 0);
+const near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a} and ${b} are more than ${by} apart`);
+
+// integratePureSel3dArc of hair trigger's src/web/browser-arena.mjs, MIT, less its rounding and with the ground and wind handed in
+function hairTrigger(sx, sy, sz, elDeg, azDeg, speed, wind, hAt) {
+  const el = (elDeg * Math.PI) / 180, az = (azDeg * Math.PI) / 180, H = 440, dt = 0.058, drag = 0.036, g = 9.81;
+  let px = sx, py = sy, pz = sz, vx = speed * Math.cos(el) * Math.cos(az), vy = speed * Math.sin(el), vz = speed * Math.cos(el) * Math.sin(az);
+  for (let t = 1; t <= H; t++) {
+    const [wx, wy, wz] = wind(px, py, pz, 0, []);
+    px += vx * dt; py += vy * dt; pz += vz * dt;
+    vx += drag * (wx - vx) * dt; vy += (-g + drag * (wy - vy)) * dt; vz += drag * (wz - vz) * dt;
+    const gh = hAt(px, pz);
+    if (t > 6 && py <= gh) return [px, gh, pz];
+  }
+  return null;
+}
+
+test("the shell lands within a millimetre of hair trigger's own, over hills, craters and wind", () => {
+  const random = makeRandom(3);
+  let compared = 0;
+  for (let i = 0; i < 120; i++) {
+    const ground = makeHills({ seed: i % 8, craters: i % 2 ? [{ x: 0, z: 0, radius: 20, depth: 8 }] : [] }), { wind } = makeBreeze({ ground, w0: random.range(-15, 15), wz0: random.range(-9, 9), gusts: 0 });
+    const x = random.range(-400, 400), z = random.range(-400, 400), start = [x, ground.height(x, z) + 3, z], el = random.range(12, 70), az = random.range(-180, 180), speed = random.range(35, 170);
+    const theirs = hairTrigger(...start, el, az, speed, wind, ground.height), mine = flyShell(start, 0, { elevation: el * Math.PI / 180, bearing: az * Math.PI / 180, speed }, wind, ground);
+    if (!theirs) continue;
+    compared++;
+    assert.ok(Math.hypot(...theirs.map((v, k) => v - mine.hit[k])) < 0.001, `shot ${i}: ${theirs} and ${mine.hit}`);
+  }
+  assert.ok(compared > 100);
+});
+
+test("a shell's path starts at the start, ends at the hit, and is read by world time", () => {
+  const ground = makeHills({ seed: 2 }), { wind } = makeBreeze({ ground }), start = [10, ground.height(10, 20) + 3, 20];
+  const { hit, hitTime, path } = flyShell(start, 50, { elevation: 0.7, bearing: 1, speed: 90 }, wind, ground), last = path.length - 4;
+  assert.ok(path instanceof Float64Array);
+  assert.deepEqual([...path.subarray(0, 4)], [50, ...start]);
+  assert.deepEqual([...path.subarray(last)], [hitTime, ...hit]);
+  assert.deepEqual(shellAt(path, 0), start);
+  assert.deepEqual(shellAt(path, hitTime + 9), hit);
+  const half = shellAt(path, (path[40] + path[44]) / 2);
+  for (let k = 0; k < 3; k++) near(half[k], (path[41 + k] + path[45 + k]) / 2, 1e-9, "halfway through a step");
+});
+
+test("a shell that never comes down gives no hit after 120 s", () => {
+  const { hit, hitTime, path } = flyShell([0, 5, 0], 3, { elevation: 1, bearing: 0, speed: 60 }, blow(0, 400, 0), flat);
+  assert.equal(hit, null);
+  assert.equal(hitTime, null);
+  near(path.at(-4), 123, 0.06, "the end of the path");
+});
+
+test("aimShell lands every shot of the set within a centimetre, and says truly where it lands", () => {
+  SHOTS.forEach(({ start, t, target, wind, ground }, i) => {
+    const aim = aimShell(start, t, target, wind, ground), { hit } = flyShell(start, t, aim, wind, ground), miss = Math.hypot(hit[0] - target[0], hit[2] - target[2]);
+    assert.ok(miss <= 0.01, `shot ${i} misses by ${miss} m`);
+    near(aim.miss, miss, 1e-9, `the miss of shot ${i}`);
+  });
+});
+
+test("aimShell comes as close as it can to what is out of reach", () => {
+  const aim = aimShell([0, 3, 0], 0, [9000, 0, 0], still, flat);
+  near(aim.speed, 240, 1, "the speed");
+  let furthest = 0;
+  for (let e = 0.2; e < 1.2; e += 0.01) furthest = Math.max(furthest, flyShell([0, 3, 0], 0, { elevation: e, bearing: 0, speed: 240 }, still, flat).hit[0]);
+  assert.ok(aim.miss <= 9000 - furthest + 15, `it falls ${aim.miss} m short, and ${9000 - furthest} m is possible`);
+});
+
+const pieces = (count, more = {}) => ({ count, position: new Float64Array(3 * count), velocity: new Float64Array(3 * count), dragPerMass: new Float64Array(count).fill(0.02), bounce: new Float64Array(count).fill(0.4), landed: new Uint8Array(count), ...more });
+
+test("in steady wind a piece ends up going level at the wind's speed, and falls at the speed drag allows", () => {
+  for (const drag of [0.005, 0.02, 0.15]) {
+    const p = pieces(1, { position: new Float64Array([0, 1e6, 0]), velocity: new Float64Array([40, 30, -20]), dragPerMass: new Float64Array([drag]) });
+    for (let i = 0; i < 60 * 90; i++) stepPieces(p, i / 60, 1 / 60, blow(6, 0, -3), flat);
+    near(p.velocity[0], 6, 0.01, "along x"); near(p.velocity[2], -3, 0.01, "along z"); near(p.velocity[1], -Math.sqrt(9.81 / drag), 0.01, "its fall");
+  }
+});
+
+test("every piece falls under 9.81 m/s2", () => {
+  const p = pieces(3, { position: new Float64Array([0, 500, 0, 0, 500, 0, 0, 500, 0]), dragPerMass: new Float64Array([0, 1e-9, 1e-7]) });
+  for (let i = 0; i < 120; i++) stepPieces(p, i / 60, 1 / 60, still, flat);
+  for (let i = 0; i < 3; i++) { near(p.velocity[3 * i + 1], -9.81 * 2, 1e-3, "the speed after 2 s"); near(500 - p.position[3 * i + 1], 0.5 * 9.81 * 4, 1e-3, "the fall in 2 s"); }
+});
+
+test("pieces bounce, come to rest on the ground and stay there", () => {
+  const ground = makeHills({ seed: 4 }), { wind } = makeBreeze({ ground }), random = makeRandom(6), p = pieces(40);
+  for (let i = 0; i < 40; i++) { p.position.set([random.range(-50, 50), 0, random.range(-50, 50)], 3 * i); p.position[3 * i + 1] = ground.height(p.position[3 * i], p.position[3 * i + 2]) + 1; p.velocity.set([random.range(-20, 20), random.range(5, 30), random.range(-20, 20)], 3 * i); }
+  let bounced = 0;
+  for (let i = 0; i < 60 * 40; i++) {
+    const before = p.velocity.slice();
+    stepPieces(p, i / 60, 1 / 60, wind, ground);
+    for (let k = 0; k < 40; k++) {
+      assert.ok(p.position[3 * k + 1] >= ground.height(p.position[3 * k], p.position[3 * k + 2]) - 1e-9, "a piece is under the ground");
+      if (before[3 * k + 1] < -1 && p.velocity[3 * k + 1] > 0) bounced++;
+    }
+  }
+  assert.ok(bounced > 20);
+  assert.equal(p.landed.reduce((a, b) => a + b), 40);
+  const rest = p.position.slice();
+  stepPieces(p, 99, 1 / 60, wind, ground);
+  assert.deepEqual(p.position, rest);
+});
+
+// stepFpvDronePhysics of hair trigger's files/avatar/index.html settles at these speeds, for a stick held over and no wind
+test("a drone goes where it is told, at the speed thrust and drag allow", () => {
+  const fly = (told, seconds = 12, wind = still) => {
+    const d = { position: [0, 300, 0], velocity: [0, 0, 0], heading: 0, pitch: 0, roll: 0 };
+    for (let i = 0; i < 60 * seconds; i++) stepDrone(d, i / 60, 1 / 60, { pitch: 0, roll: 0, yaw: 0, throttle: 0, ...told }, wind, flat);
+    return d;
+  };
+  const top = 68 / (1.45 + 1.35);
+  let d = fly({ pitch: -1 });
+  near(d.velocity[0], top, 0.01, "ahead"); near(d.velocity[2], 0, 1e-9, "to the side"); assert.ok(d.pitch < 0);
+  d = fly({ roll: 1 });
+  near(d.velocity[2], top, 0.01, "to the right"); assert.ok(d.roll > 0);
+  d = fly({ throttle: 1 });
+  near(d.velocity[1], 68 * 0.72 / (1.25 + 1.35), 0.01, "up");
+  d = fly({ yaw: 1 }, 1);
+  near(d.heading, 1.75, 1e-9, "a second of turning right");
+  d = fly({}, 12, blow(10, 0, 0));
+  near(d.velocity[0], 10 * 1.45 / 2.8, 0.01, "drifting with the wind");
+});
+
+test("a gust tilts a drone, and it never goes under its floor", () => {
+  const gust = (x, y, z, t, out) => { out[0] = t > 5 ? 8 : 0; out[1] = 0; out[2] = 0; return out; }, d = { position: [0, 50, 0], velocity: [0, 0, 0], heading: 0, pitch: 0, roll: 0 }, none = { pitch: 0, roll: 0, yaw: 0, throttle: 0 };
+  let most = 0;
+  for (let i = 0; i < 60 * 12; i++) { stepDrone(d, i / 60, 1 / 60, none, gust, flat); most = Math.max(most, Math.abs(d.pitch)); }
+  assert.ok(most > 0.2);
+  near(d.pitch, 0, 0.01, "its tilt once the gust is old");
+  for (let i = 0; i < 600; i++) stepDrone(d, 20, 1 / 60, { ...none, throttle: -1 }, still, flat);
+  near(d.position[1], 3.2, 1e-9, "its height at the floor");
+});
+
+test("numbers that are not numbers are refused by name", () => {
+  assert.throws(() => flyShell([0, NaN, 0], 0, { elevation: 1, bearing: 0, speed: 50 }, still, flat), /start/);
+  assert.throws(() => aimShell([0, 0, 0], 0, [1, 0, undefined], still, flat), /target/);
+  assert.throws(() => stepDrone({ position: [0, 9, 0], velocity: [0, 0, 0], heading: 0, pitch: 0, roll: 0 }, 0, 1 / 60, { pitch: 0 }, still, flat), /drone/);
+});
