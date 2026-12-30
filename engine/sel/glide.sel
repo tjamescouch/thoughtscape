@@ -37,8 +37,8 @@ ramp(from, to, rate, dt) = from + min(max(to - from, 0.0 - rate * dt), rate * dt
 ramp_mean(from, to, rate, dt) = to - (to - from) * max(1 - rate * dt / (2 * max(abs(to - from), 0.000000001)), min(abs(to - from) / (2 * rate * dt), 0.5))
 
 -- "the bank and airspeed that, held for the next few seconds, end with the most energy height while staying clear of
--- the ground". rise and the ground are the world's, so check-flight.mjs, which has some, compares the flight with sel:
+-- the ground". rise and the ground are the world's, so check-flight.mjs, which has some, compares the flight with sel, and glide.test.mjs the choice with every other:
 --   best = @[u: [2]] -energy(y[n], a[n]) st bank_max >= u[0] >= -bank_max, airspeed_max >= u[1] >= airspeed_min,
---     all[k] y[k] - ground(x[k], z[k]) >= clear
+--     y[k] - ground(x[k], z[k]) >= clear
 ahead = 4
 clear = 15

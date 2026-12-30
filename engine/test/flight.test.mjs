@@ -108,7 +108,33 @@ test("pieces bounce, come to rest on the ground and stay there", () => {
   assert.deepEqual(p.position, rest);
 });
 
-// stepFpvDronePhysics of hair trigger's files/avatar/index.html settles at these speeds, for a stick held over and no wind
+// stepFpvDronePhysics of hair trigger's files/avatar/index.html, MIT, in a wind without gusts and with its thrust at the
+// ground. Its yaw is measured from -z and grows to the left, and its stick turns it that way.
+function hairTriggerDrone(d, dt, inPitch, inRoll, inYaw, inThrottle, [effWx, effWy, effWz]) {
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), lerp = (a, b, k) => a + (b - a) * k, thrustAccel = 68;
+  d.yaw += (inYaw * 1.75 + (effWx * Math.cos(d.yaw) - effWz * Math.sin(d.yaw)) * 0.014) * dt;
+  const sinY = Math.sin(d.yaw), cosY = Math.cos(d.yaw), fwdX = -sinY, fwdZ = -cosY, rightX = cosY, rightZ = -sinY;
+  d.vel[0] += ((fwdX * -inPitch + rightX * inRoll) * thrustAccel + (effWx - d.vel[0]) * 1.45 - d.vel[0] * 1.35) * dt;
+  d.vel[2] += ((fwdZ * -inPitch + rightZ * inRoll) * thrustAccel + (effWz - d.vel[2]) * 1.45 - d.vel[2] * 1.35) * dt;
+  d.vel[1] += (inThrottle * thrustAccel * 0.72 + (effWy - d.vel[1]) * 1.25 - d.vel[1] * 1.35) * dt;
+  for (let k = 0; k < 3; k++) d.pos[k] += d.vel[k] * dt;
+  d.pitchTilt = lerp(d.pitchTilt, clamp(inPitch * 0.32, -0.42, 0.42), 1 - Math.exp(-dt * 8));
+  d.rollTilt = lerp(d.rollTilt, clamp(-inRoll * 0.36, -0.46, 0.46), 1 - Math.exp(-dt * 8));
+}
+
+test("a drone flies as hair trigger's does, for the same sticks and a steady wind", () => {
+  const random = makeRandom(5), wind = [4, 0.6, -7], heading = 0.4;
+  const theirs = { pos: [0, 400, 0], vel: [0, 0, 0], yaw: -Math.PI / 2 - heading, pitchTilt: 0, rollTilt: 0 }, mine = { position: [0, 400, 0], velocity: [0, 0, 0], heading, pitch: 0, roll: 0 };
+  let told;
+  for (let i = 0; i < 1200; i++) {
+    if (i % 40 === 0) told = { pitch: random.range(-1, 1), roll: random.range(-1, 1), yaw: random.range(-1, 1), throttle: random.range(-0.4, 0.5) };
+    hairTriggerDrone(theirs, 1 / 60, told.pitch, told.roll, -told.yaw, told.throttle, wind);
+    stepDrone(mine, i / 60, 1 / 60, told, blow(...wind), flat);
+  }
+  for (let k = 0; k < 3; k++) near(mine.position[k], theirs.pos[k], 1e-6, "where it is after 20 s");
+  near(mine.heading, -Math.PI / 2 - theirs.yaw, 1e-9, "its heading"); near(mine.pitch, theirs.pitchTilt, 1e-9, "its pitch"); near(mine.roll, -theirs.rollTilt, 1e-9, "its roll");
+});
+
 test("a drone goes where it is told, at the speed thrust and drag allow", () => {
   const fly = (told, seconds = 12, wind = still) => {
     const d = { position: [0, 300, 0], velocity: [0, 0, 0], heading: 0, pitch: 0, roll: 0 };

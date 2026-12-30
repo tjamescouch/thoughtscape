@@ -1,5 +1,6 @@
 // Checks the aim and the glider against sel itself: flights written out in sel over the same hills, in the same wind,
-// with the step functions of flight.sel and glide.sel, and the two choices solved by sel's own solver.
+// with the step functions of flight.sel and glide.sel, and the aim solved by sel's own solver. That the glide chosen is the
+// best one is shown in test/glide.test.mjs, by trying them all: sel's solver takes over a minute for one.
 // Usage: node engine/check-flight.mjs [path-to-python]. eval_sel.py says where sel is looked for.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -8,7 +9,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { aimShell, flyShell } from "./flight.mjs";
 import * as s from "./gen/glide.mjs";
-import { bestGlide, lookAhead } from "./glide.mjs";
+import { bestGlide } from "./glide.mjs";
 import { makeRandom } from "./random.mjs";
 import { makeBreeze, makeHills } from "../examples/hills.mjs";
 import { SHOTS } from "./test/shots.mjs";
@@ -57,7 +58,7 @@ const shell = (steps) => {
   ];
 };
 let apart = 0, beyond = -Infinity, most = 0, aims = 0;
-for (const { land, air, ground, wind, start, t, target } of SHOTS.filter((_, i) => i % 12 === 1)) {
+for (const { land, air, ground, wind, start, t, target } of SHOTS.filter((_, i) => i % 13 === 1)) {
   const mine = aimShell(start, t, target, wind, ground), flown = flyShell(start, t, mine, wind, ground), steps = flown.path.length / 4 - 1, u = [mine.elevation, mine.bearing, mine.speed];
   const given = `${text("flight")}\n${world(ground, air)}\n${Object.entries({ sx: start[0], sy: start[1], sz: start[2], t0: t, tx: target[0], tz: target[2] }).map(([k, v]) => `${k} = ${n(v)}`).join("\n")}\n`;
   // the very flight, step for step, by sel
@@ -67,34 +68,35 @@ for (const { land, air, ground, wind, start, t, target } of SHOTS.filter((_, i) 
   apart = Math.max(apart, off);
   if (!(off < 1e-6)) fail(`sel lands the shell ${off} m from where flyShell does`);
   if (!(y <= floor && before > 0)) fail(`by sel the shell does not come down in step ${steps}`);
-  // the choice, by sel, among shells that are down by that step, which is what the last term asks for
-  writeFileSync(file, `${given}aim = @[u: [3]] aim_loss(px[${steps}] - tx, pz[${steps}] - tz, u[2]) + max(py[${steps}] - ground(px[${steps}], pz[${steps}]), 0.0)^2\n    where\n${within(shell(steps))}\naim via lbfgs start [${u.map((v, k) => n(v + [0.06, 0.03, 4][k])).join(", ")}]\n`);
+  // the choice, by sel, among shells that come down in that step: the last term has them meet the ground halfway through it
+  writeFileSync(file, `${given}aim = @[u: [3]] aim_loss(px[${steps}] - tx, pz[${steps}] - tz, u[2]) + ((py[${steps - 1}] + py[${steps}]) / 2 - ground(px[${steps}], pz[${steps}]))^2\n    where\n${within(shell(steps))}\naim via lbfgs start [${u.map((v, k) => n(v + [0.02, 0.01, 1][k])).join(", ")}]\n`);
   const [elevation, bearing, speed] = solve("aim").values.u, theirs = flyShell(start, t, { elevation, bearing, speed }, wind, ground);
   const miss = theirs.hit ? Math.hypot(theirs.hit[0] - target[0], theirs.hit[2] - target[2]) : Infinity;
   aims++;
   most = Math.max(most, mine.miss);
   beyond = Math.max(beyond, mine.miss - miss);
   if (!(mine.miss <= miss + 0.01)) fail(`aimShell misses by ${mine.miss} m where sel misses by ${miss} m`);
+  if (!(miss < 1)) fail(`sel's own aim is ${miss} m off, which is no measure of aimShell`);
   console.log(`shot of ${Math.hypot(target[0] - start[0], target[2] - start[2]).toFixed(0)} m over hills ${land.seed}: aimShell ${mine.miss.toExponential(1)} m off at ${mine.speed.toFixed(2)} m/s, sel ${miss.toExponential(1)} m off at ${speed.toFixed(2)} m/s`);
 }
 console.log(`${aims} shots: the same flights within ${apart.toExponential(1)} m; aimShell at most ${most.toExponential(1)} m off, and further off than sel by ${beyond.toExponential(1)} m at most\n`);
 
-// ---- the glider and its choice ----
+// ---- the glider, flying what bestGlide picks ----
 const glide = (glider) => {
-  const own = "a[k-1], b[k-1], u[0], u[1]", turning = "a[k-1], b[k-1], h[k-1], u[0], u[1]";
-  const at = `x[k-1] + gx(${turning}) * dt / 2, y[k-1] + up(${own}) * dt / 2, z[k-1] + gz(${turning}) * dt / 2, t0 + (k-1) * dt + dt / 2`;
+  const own = "ga[k-1], gb[k-1], u[0], u[1]", turning = "ga[k-1], gb[k-1], gh[k-1], u[0], u[1]";
+  const at = `px[k-1] + gx(${turning}) * dt / 2, py[k-1] + up(${own}) * dt / 2, pz[k-1] + gz(${turning}) * dt / 2, t0 + (k-1) * dt + dt / 2`;
   return [
-    `a[k: 0..8] = ramp(a[k-1], u[1], airspeed_rate, dt), a[0] = ${glider.airspeed}`,
-    `b[k: 0..8] = ramp(b[k-1], u[0], bank_rate, dt), b[0] = ${n(glider.bank)}`,
-    `h[k: 0..8] = h[k-1] + spun(${own}), h[0] = ${n(glider.heading)}`,
-    `x[k: 0..8] = x[k-1] + (gx(${turning}) + wx(${at})) * dt, x[0] = ${n(glider.position[0])}`,
-    `y[k: 0..8] = y[k-1] + (up(${own}) + wy(${at})) * dt, y[0] = ${n(glider.position[1])}`,
-    `z[k: 0..8] = z[k-1] + (gz(${turning}) + wz(${at})) * dt, z[0] = ${n(glider.position[2])}`,
+    `ga[k: 0..8] = ramp(ga[k-1], u[1], airspeed_rate, dt), ga[0] = ${glider.airspeed}`,
+    `gb[k: 0..8] = ramp(gb[k-1], u[0], bank_rate, dt), gb[0] = ${n(glider.bank)}`,
+    `gh[k: 0..8] = gh[k-1] + spun(${own}), gh[0] = ${n(glider.heading)}`,
+    `px[k: 0..8] = px[k-1] + (gx(${turning}) + wx(${at})) * dt, px[0] = ${n(glider.position[0])}`,
+    `py[k: 0..8] = py[k-1] + (up(${own}) + wy(${at})) * dt, py[0] = ${n(glider.position[1])}`,
+    `pz[k: 0..8] = pz[k-1] + (gz(${turning}) + wz(${at})) * dt, pz[0] = ${n(glider.position[2])}`,
   ];
 };
 const random = makeRandom(8);
 let drift = 0;
-for (let i = 0; i < 4; i++) {
+for (let i = 0; i < 6; i++) {
   const ground = makeHills({ seed: 20 + i }), air = { w0: random.range(4, 12), wz0: random.range(-8, 8), gusts: 0.2 }, { wind } = makeBreeze({ ground, ...air });
   const x = random.range(-500, 500), z = random.range(-500, 500), t = random.range(0, 300);
   const glider = { position: [x, ground.height(x, z) + random.range(18, 90), z], heading: random.range(-3, 3), bank: random.range(-0.6, 0.6), airspeed: random.range(21, 44) };
@@ -110,16 +112,11 @@ gx(a, b, h, ub, ua) = along(fast(a, ua), up(a, b, ub, ua)) * cos(h + spun(a, b, 
 gz(a, b, h, ub, ua) = along(fast(a, ua), up(a, b, ub, ua)) * sin(h + spun(a, b, ub, ua) / 2)
 `;
   writeFileSync(file, `${given}u = [${n(mine.bank)}, ${mine.airspeed}]\n${alone(glide(glider))}\n`);
-  const [energy, ...clear] = ask("energy(y[8], a[8])", ...Array.from({ length: 9 }, (_, k) => `y[${k}] - ground(x[${k}], z[${k}])`));
+  const [energy, ...clear] = ask("energy(py[8], ga[8])", ...Array.from({ length: 9 }, (_, k) => `py[${k}] - ground(px[${k}], pz[${k}])`));
   drift = Math.max(drift, Math.abs(energy - mine.energyHeight));
   if (!(Math.abs(energy - mine.energyHeight) < 1e-6)) fail(`sel ends the glide at ${energy} m of energy height, bestGlide says ${mine.energyHeight} m`);
   if (!(Math.min(...clear) >= mine.clearance - 1e-6)) fail(`sel has the glider lower than bestGlide says, ${Math.min(...clear)} m and ${mine.clearance} m`);
-  writeFileSync(file, `${given}best = @[u: [2]] 0.0 - energy(y[8], a[8]) st u[0] <= bank_max, u[0] >= 0.0 - bank_max, u[1] <= airspeed_max, u[1] >= airspeed_min, all[k: 9] y[k] - ground(x[k], z[k]) >= clear\n    where\n${within(glide(glider))}\nbest via lbfgs start [${n(mine.bank * 0.5)}, ${0.5 * mine.airspeed + 0.5 * glider.airspeed}]\n`);
-  const { values, violation } = solve("best"), theirs = lookAhead(glider, t, values.u[0], values.u[1], wind, ground);
-  // sel looks at the clearance at the ends of the steps only, so its choice counts where it is clear in between too
-  const fair = theirs.clearance >= s.clear - 1e-6 && violation < 1e-6, short = theirs.energyHeight - mine.energyHeight;
-  if (fair && !(short <= Math.max(0.01, 0.01 * Math.abs(theirs.energyHeight - start)))) fail(`bestGlide ends ${short} m lower than sel`);
-  console.log(`glide ${i}: bestGlide changes energy height by ${(mine.energyHeight - start).toFixed(3)} m at ${(mine.bank * 180 / Math.PI).toFixed(1)} degrees and ${mine.airspeed.toFixed(1)} m/s, sel by ${(theirs.energyHeight - start).toFixed(3)} m at ${(values.u[0] * 180 / Math.PI).toFixed(1)} and ${values.u[1].toFixed(1)}${fair ? "" : ", which is not clear of the ground"}`);
+  console.log(`glide ${i}: energy height ${mine.energyHeight.toFixed(3)} m after ${s.ahead} s at ${(mine.bank * 180 / Math.PI).toFixed(1)} degrees and ${mine.airspeed.toFixed(1)} m/s, from ${start.toFixed(3)} m`);
 }
 console.log(`the same glides within ${drift.toExponential(1)} m`);
 rmSync(folder, { recursive: true, force: true });

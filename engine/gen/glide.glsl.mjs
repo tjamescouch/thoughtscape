@@ -1,5 +1,5 @@
 // Written by engine/tools/compile_sel.py. Do not edit: change sel/glide.sel and run it again.
-// sha256 of sel/glide.sel: c4d55ff7bd0edb0ee0a9b0e0ceeb62db58d0e6099d0216da9a71609061204f98
+// sha256 of sel/glide.sel: 8a68401f07084320d8447bbd4aaa16a11e9d31ea0d1cf9949055ac4bed4afa9e
 // sel 1.5.0, sel2metal 0.2.0
 
 export const glsl = {
