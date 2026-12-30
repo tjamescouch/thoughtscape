@@ -10,10 +10,10 @@ plain-english specification authoring workflow, live restatement preview, and wo
 ## capabilities
 
 - trace every browser physical function back to its exact `.sel` definition and corresponding plain-English specification rule (`engine/field.mjs`, `examples/kite/kite.mjs`) [partial: every function names its `.sel` line, but the engine's name no English sentence, and nothing leads from a sentence to its `.sel`]
-- translate an edited plain-English OWL sentence automatically into `.sel` mathematics via an LLM, check compilation and frame-time budgets, present a plain-English restatement alongside a small moving preview, and commit the change only upon player approval [not-implemented: live LLM OWL-sentence-to-.sel compiler, moving diff preview, and approval gate UI]
+- translate an edited plain-English OWL sentence automatically into `.sel` mathematics via an LLM, check compilation, the limits the sentence names, and frame-time budgets, present a plain-English restatement alongside a small moving preview, and commit the change only upon player approval [not-implemented: live LLM OWL-sentence-to-.sel compiler, moving diff preview, and approval gate UI]
 - decide for each sentence whether it is maths, written in `.sel`, or bookkeeping, written in ordinary code [not-implemented: waits on the compiler above]
 - rebuild only what came from a sentence when that sentence changes [not-implemented: waits on the compiler above]
-- when a sentence can be read two ways, ask which, with a preview of each; when it has no solution, say so and keep the last approved piece; when its piece is too slow for the time step, refuse it and name the sentence [not-implemented: waits on the compiler above] [unclear: how many milliseconds of a step may one sentence spend?]
+- when a sentence can be read two ways, ask which, with a preview of each; when it has no solution, say so and keep the last approved piece; when its piece is too slow for the time step, refuse it and name the sentence [not-implemented: waits on the compiler above]. a sentence may spend at most `2 ms` of a step, and all of a world's sentences together at most `8 ms` (decided in review)
 - open any saved Thoughtscape world folder in a generic runtime shell where a player can walk, fly and look, supporting desktop screen controls, WebXR VR headsets, and interchangeable human/script/model player slots [not-implemented: generic world-folder loader with WebXR locomotion and pluggable human/script/model player slots]
 
 ## interfaces
@@ -23,7 +23,7 @@ exposes:
 
 depends on:
 - [physical-field-engine](physical-field-engine.md)
-- upstream `sel` compiler toolchain and (during world authoring only) an external or in-browser language model [unclear: which of the two?]
+- upstream `sel` compiler toolchain and (during world authoring only) an external or in-browser language model: an external one first, an in-browser one perhaps later, and neither ever at play time (decided in review)
 
 ## invariants
 

@@ -18,7 +18,7 @@ mathematical-source, architecture, dependency, and verification rules for though
 
 ## deterministic runtime and zero build step
 
-- advance everything that moves by one fixed time step, whatever the display's frame rate [not-implemented: the kite page steps by the time since the last frame, at most `0.05 s`, so the same keys on two displays give flights that are close but not equal]
+- advance everything that moves by one fixed time step, whatever the display's frame rate: `1/120 s` on the kite page. what the player does takes effect at the first step after it, so the same keys at the same times give the same flight, bit for bit, on any display. a display that falls more than `0.05 s` behind slows the world down
 - run approved worlds deterministically in modern browsers from plain static ES modules (`index.html` + `.mjs`) with zero bundler step, nothing stored, nothing sent, no network beyond the page's own files and Three.js, and zero LLM present at play time
 - restrict external browser rendering dependencies in `examples/kite/` to Three.js (`0.160.0`) used strictly for `3`D drawing, never for physical field or `@` solver state
 - keep model hosting and weight training outside the engine; the engine defines only player slots that a person, script, or model may occupy

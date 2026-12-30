@@ -11,7 +11,7 @@ constraints. Change one English word in the spec and the sign in the sel flips, 
 somewhere else. It also shows the engine's three fields together: the height map under it, the 3D
 wind it reads, and the cloud field overhead.
 
-[Its spec](kite/product.md) · [the sel](kite/kite.sel) · [run it](#running-one)
+[Its spec](../owl/components/kite-selection-world.md) · [the sel](kite/kite.sel) · [run it](#running-one)
 
 | | |
 | :---: | :---: |
@@ -40,6 +40,9 @@ cd examples/kite && npm start
 
 Then open http://localhost:5393/examples/kite/. Walk with the arrow keys, change the string with
 `[` and `]`, drag to look around, and press `S` to switch what the kite wants.
+
+To see whether your machine draws it smoothly, open http://localhost:5393/examples/kite/?speed and
+wait about 25 seconds.
 
 - `npm test` — the invariants of its spec.
 - `npm run check` — solves the same choices with sel itself and compares. It needs sel:
