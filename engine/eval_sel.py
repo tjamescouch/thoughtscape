@@ -3,20 +3,20 @@
     eval_sel.py FILE.sel            < one expression per line  > one value per line
     eval_sel.py --solve NAME FILE.sel                          > one line of json: the point it chose, unrounded
 
-sel is the one installed (pip install selection-calculus), or a checkout of it named by SEL_SRC."""
+sel is the one installed (pip install selection-calculus), or a checkout of it named by SEL_PYTHON_SRC."""
 import json, os, pathlib, sys
 
 sys.path.pop(0)                    # this folder: its own sel/ would be taken for the package
 
-if os.environ.get("SEL_SRC"):
-    src = pathlib.Path(os.environ["SEL_SRC"]).expanduser()
+if os.environ.get("SEL_PYTHON_SRC"):
+    src = pathlib.Path(os.environ["SEL_PYTHON_SRC"]).expanduser()
     sys.path.insert(0, str(src / "src" if (src / "src" / "sel").is_dir() else src))
 try:
     import sel  # noqa: E402
 except ModuleNotFoundError as err:
     if err.name != "sel":
         raise
-    sys.exit("sel is not installed. Run: pip install selection-calculus, or set SEL_SRC to a checkout of it.")
+    sys.exit("sel is not installed. Run: pip install selection-calculus, or set SEL_PYTHON_SRC to a checkout of it.")
 
 if sys.argv[1] == "--solve":
     w = sel.load(pathlib.Path(sys.argv[3])).run(sys.argv[2])

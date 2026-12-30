@@ -5,7 +5,7 @@ import { wmag, ground, ground_gx, ground_gz, windVec } from "../../engine/field.
 
 export const SPEED = 11;          // spec: "at no more than its 11 m/s flight speed"
 export const CLEAR = 12;          // spec: "never within 12 m of the hill when len permits"
-export const LOW = 6;             // spec: "never within 6 m of the hill", whatever the hand does
+export const LOW = 9.5;           // spec: "never within 9.5 m of it at all"
 
 const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const sub = (a, b) => add(a, b, -1);

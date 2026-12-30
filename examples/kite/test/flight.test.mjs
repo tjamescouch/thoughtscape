@@ -44,6 +44,32 @@ test("a stalled display slows the world and never lengthens the step", () => {
   assert.equal(n - then, 6, "it did not carry on at its own pace");
 });
 
+test("a key tapped across a stall does not stick", () => {
+  // frames at 60 a second, then nothing for 300 ms. the page may hear of the release before or after the frame that ends it
+  for (let down = 2; down < 300; down += 7) for (const heard of ["before", "after"]) {
+    const keys = new Set(), w = start(), c = clock(() => step(w, keys)), stall = 60 * (1000 / 60);
+    for (let i = 0; i <= 60; i++) c.frame(i * 1000 / 60);
+    const release = () => c.at(stall + Math.min(299, down + 80), () => keys.delete("ArrowUp")), from = w.hand;
+    c.at(stall + down, () => keys.add("ArrowUp"));
+    if (heard === "before") release();
+    c.frame(stall + 300);
+    if (heard === "after") release();
+    for (let i = 1; i <= 30; i++) c.frame(stall + 300 + i * 1000 / 60);
+    assert.equal(keys.size, 0, `pressed ${down} ms into the stall, heard ${heard}: still held`);
+    assert.ok(gap(w.hand, from) < 5, `pressed ${down} ms into the stall, heard ${heard}: walked ${gap(w.hand, from).toFixed(1)} m`);
+  }
+});
+
+test("keys held to walk and reel never bury the kite", () => {
+  const plan = [[["]", "ArrowRight"], 1.5], [[], 1], [["[", "ArrowRight"], 2]], w = start({ want: -1 });
+  for (const [held, seconds] of plan) for (let i = 0; i < seconds / STEP; i++) {
+    step(w, new Set(held));
+    const up = w.pos[1] - ground(w.pos[0], w.pos[2]);
+    assert.ok(up >= 9.5 - 1e-6, `${up.toFixed(2)} m above the ground at ${w.t.toFixed(2)} s`);
+    assert.ok(gap(w.pos, w.hand) <= w.len + 1e-9, "the string stretched");
+  }
+});
+
 test("the string is a catenary as long as it was let out", () => {
   const far = 2000, hand = [far, 50, far];                      // away from the hill, so nothing for it to lie on
   for (const [to, len] of [[[20, 25, 5], 36], [[20, 25, 5], 32.41], [[3, 30, 0], 36], [[-20, -8, 9], 30], [[0, 10, 0], 14], [[30, 0, 0], 30.0001]]) {

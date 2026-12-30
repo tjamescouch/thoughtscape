@@ -46,4 +46,4 @@ wait about 25 seconds.
 
 - `npm test` — the invariants of its spec.
 - `npm run check` — solves the same choices with sel itself and compares. It needs sel:
-  `pip install selection-calculus`, or `SEL_SRC` set to a checkout of it.
+  `pip install selection-calculus`, or `SEL_PYTHON_SRC` set to a checkout of it.

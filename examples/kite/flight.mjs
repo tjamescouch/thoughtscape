@@ -31,7 +31,8 @@ export function step(w, keys) {
 
 /**
  * Turns a display's frames into whole steps. What the player does is stamped with its own time and takes
- * effect at the first step after it, so it lands on the same step at any frame rate.
+ * effect at the first step after it, so it lands on the same step at any frame rate. Things done are never
+ * reordered: a key let go during a stall is let go after it was pressed.
  * A display too slow to keep up slows the world down; it never lengthens the step.
  */
 export function clock(onStep, slowest = 0.05) {
@@ -43,10 +44,9 @@ export function clock(onStep, slowest = 0.05) {
     frame(now) {
       if (zero === null) zero = now;
       const late = now - due(n) - slowest * 1000;
-      if (late > 0) { zero += late; for (const w of waiting) w.at = Math.min(w.at + late, now); }   // never put off past what follows it
+      if (late > 0) { zero += late; for (const w of waiting) w.at = Math.min(w.at + late, now); }
       for (; due(n + 1) <= now; n++) {
-        const ready = waiting.filter((w) => w.at <= due(n));
-        if (ready.length) { waiting = waiting.filter((w) => w.at > due(n)); for (const w of ready) w.act(); }
+        while (waiting.length && waiting[0].at <= due(n)) waiting.shift().act();
         onStep();
       }
     },
