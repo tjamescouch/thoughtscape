@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Shell and blast</title>
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { height: 100%; margin: 0; overflow: hidden; background: #0a0f1a; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  p { max-width: 32em; margin: 0 auto; padding: 30vh 20px 0; color: #e2e8f0; font: 16px/1.5 system-ui, sans-serif; }
+</style>
+<canvas role="img" aria-label="An island where a small cannon aims, fires and craters the ground, over and over. Drag to turn, wheel to zoom, W A S D or arrows to fly."></canvas>
+<script type="importmap">{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }</script>
+<script type="module">
+// One cannon fires at one place after another. Where each shell lands is chosen by @ in a worker, the shell then flies
+// through the wind there is, and the rest is effects. Every fourth is a big one. Each crater past the tenth undoes the oldest.
+// For a person who asked for reduced motion there is more time between shots, and nothing lights up, sparks or shakes.
+// ?biome=arctic, or another of biomes.mjs, ?hour=18 and ?seed=7 show others.
+import * as THREE from "three";
+import { aimInWorker } from "../../engine/aim-worker.mjs";
+import { makeAir } from "../../engine/air.mjs";
+import { biome, BIOME_NAMES } from "../../engine/biomes.mjs";
+import { makeEffects } from "../../engine/effects-draw.mjs";
+import { flyShell, shellAt, stepPieces } from "../../engine/flight.mjs";
+import { createSettingsPanel } from "../../engine/settings-panel.mjs";
+import { makeSky } from "../../engine/sky-draw.mjs";
+import { createStage } from "../../engine/stage.mjs";
+import { makeTerrainView } from "../../engine/terrain-draw.mjs";
+import { makeIsland } from "../../engine/terrain.mjs";
+import { createWorld } from "../../engine/world.mjs";
+
+const asked = new URLSearchParams(location.search), name = asked.get("biome"), seed = Number(asked.get("seed") ?? 31337) || 0;
+const hour = Math.min(24, Math.max(0, Number(asked.get("hour") ?? 9) || 0)), calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const colours = biome(BIOME_NAMES.includes(name) ? name : "beach"), canvas = document.querySelector("canvas");
+let stage;
+try { stage = createStage(canvas); } catch (error) {
+  canvas.replaceWith(Object.assign(document.createElement("p"), { textContent: "This page draws an island in 3D and needs WebGL 2, which this browser does not have or has switched off." }));
+  throw error;
+}
+const ground = makeIsland({ seed }), world = createWorld({ seed, ground });
+const air = world.add("air", makeAir({ seed, ground, hour })), wind = air.wind;
+world.add("sky", makeSky(stage, { biome: colours, hour }), { visual: true });
+
+// A still sea at y = 0, only so that there is a shore.
+const water = { surface: (x, z) => Math.max(0, ground.height(x, z)), isWet: (x, z) => ground.height(x, z) < 0 };
+const colour = (c) => new THREE.Color().setRGB(...c, THREE.SRGBColorSpace);
+const sea = new THREE.Mesh(new THREE.CircleGeometry(24000, 96).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: colour(colours.sea), roughness: 0.4 }));
+stage.scene.add(sea);
+world.add("terrain", makeTerrainView(stage, ground, { biome: colours, water }));
+const effects = world.add("effects", (random) => makeEffects(stage, { wind, ground, random, calm }), { visual: true });
+
+// ---- the cannon, on the best of some places: level, not too high, and with land all round ----
+const paint = (hex, more = {}) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.6, ...more });
+const mesh = (geometry, material, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geometry, material); m.position.set(x, y, z); return m; };
+const site = (() => {
+  let best = null;
+  for (let x = -260; x <= 260; x += 20) for (let z = -200; z <= 200; z += 20) {
+    const y = ground.height(x, z);
+    if (y < 8) continue;
+    let land = 0;
+    for (let a = 0; a < 6.2; a += 0.52) land += ground.height(x + 260 * Math.cos(a), z + 260 * Math.sin(a)) > 3 ? 1 : 0;
+    const worth = land - 9 * Math.hypot(ground.gradX(x, z), ground.gradZ(x, z)) + 0.05 * Math.min(y, 60);
+    if (!best || worth > best.worth) best = { worth, x, y, z };
+  }
+  return best;
+})();
+const iron = paint(0x2f3640, { metalness: 0.5 }), white = paint(0xe5e7eb), wood = paint(0x6b4f35);
+const cannon = new THREE.Group(), barrel = new THREE.Group();
+barrel.rotation.order = "YXZ";
+barrel.add(mesh(new THREE.CylinderGeometry(0.75, 1, 7, 18).rotateX(Math.PI / 2), iron, 0, 0, 2.6), mesh(new THREE.TorusGeometry(0.8, 0.18, 8, 20), iron, 0, 0, 6));
+barrel.position.y = 2;
+cannon.position.set(site.x, site.y, site.z);
+cannon.add(barrel, mesh(new THREE.CylinderGeometry(2.6, 3.2, 2.4, 20), wood, 0, 0.2, 0));
+const shell = mesh(new THREE.SphereGeometry(0.9, 16, 12).scale(1, 1, 1.7), paint(0x20242b, { metalness: 0.4 }));
+shell.visible = false;
+stage.scene.add(cannon, shell);
+
+// ---- what stands by it: a windmill, a warm spring and a camp fire ----
+const near = (ahead, side) => { const x = site.x + ahead, z = site.z + side; return [x, ground.height(x, z), z]; };
+const mill = near(34, -46), spring = near(66, 30), fire = near(-6, -24), HUB = 17, BLADE = 9;
+const rotor = new THREE.Group();
+for (let i = 0; i < 3; i++) rotor.add(mesh(new THREE.BoxGeometry(0.75, BLADE, 0.16).translate(0, BLADE / 2, 0).rotateZ(i * 2 * Math.PI / 3), white, 0, 0, 1.4));
+rotor.add(mesh(new THREE.SphereGeometry(0.75, 14, 10), white, 0, 0, 1.4));
+rotor.position.set(mill[0], mill[1] + HUB, mill[2]);
+stage.scene.add(rotor, mesh(new THREE.CylinderGeometry(0.4, 0.9, HUB + 2, 12), white, mill[0], mill[1] + HUB / 2 - 1, mill[2]));
+for (let i = 0; i < 5; i++) stage.scene.add(mesh(new THREE.CylinderGeometry(0.16, 0.2, 2.6, 8).rotateZ(1.1).rotateY(i * 1.26).translate(0, 0.4, 0), wood, ...fire));
+const lasting = [effects.rotor(rotor, [mill[0], mill[1] + HUB, mill[2]], BLADE), effects.steam([spring[0], spring[1] + 0.5, spring[2]], 7), effects.smoke([fire[0], fire[1] + 1, fire[2]], 1.4, 1e9)];
+
+// ---- the shots ----
+const REST = calm ? 14 : 5, state = world.add("cannon", (random) => {
+  const { range } = random.stream("targets"), chips = random.stream("pieces"), dug = [];
+  const muzzle = [0, 0, 0], was = [0, 0, 0], now = [0, 0, 0], velocity = [0, 0, 0], turnWas = [0, 0.6], turn = [0, 0.6];
+  let shots = 0, aim = null, due = 2, flight = null, pieces = null, drawn = true;
+
+  function choose(t) {
+    let at, tries = 0;                                       // only where the page's first view looks, so that each blast is seen
+    do { const a = 0.35 + range(-0.45, 0.45), r = range(90, 215); at = [site.x + r * Math.cos(a), 0, site.z + r * Math.sin(a)]; }
+    while ((ground.height(at[0], at[2]) < 5 || dug.some((d) => Math.hypot(d.x - at[0], d.z - at[2]) < 28)) && ++tries < 80);
+    const mine = aim = { target: [at[0], ground.height(at[0], at[2]), at[2]], fires: t + 3, shot: null, shown: false };
+    muzzle[0] = site.x; muzzle[1] = site.y + 2; muzzle[2] = site.z;
+    aimInWorker({
+      start: muzzle, t: mine.fires, target: at, windOn: world.isOn("air"),
+      ground: { module: "../../engine/terrain.mjs", make: "makeIsland", options: { seed, craters: dug.map(({ x, z, radius, depth }) => ({ x, z, radius, depth })) } },
+      wind: { module: "../../engine/air.mjs", make: "makeAir", options: { seed, hour } },
+    }).then((shot) => { mine.shot = shot; }, (error) => { console.error(error); });
+  }
+  function fire_(t) {
+    const { shot } = aim, c = Math.cos(shot.elevation);
+    const way = [c * Math.cos(shot.bearing), Math.sin(shot.elevation), c * Math.sin(shot.bearing)];
+    flight = { ...flyShell(muzzle, t, shot, wind, ground), started: t };
+    effects.burst(muzzle.map((v, k) => v + 7 * way[k]), 3.5);
+    for (let k = 0; k < 3; k++) was[k] = now[k] = muzzle[k];
+    flight.trail = effects.trail(now, 9);
+    flight.glow = effects.glow(shell, velocity);
+    aim = null;
+  }
+  function land(t) {
+    const [x, y, z] = flight.hit, big = ++shots % 4 === 0, radius = big ? 26 : range(13, 19), depth = 0.34 * radius;
+    flight.trail.stop(); flight.glow.stop();
+    flight = null;
+    const id = ground.addCrater(x, z, radius, depth);
+    dug.push({ x, z, radius, depth, id, mark: effects.dressCrater(x, z, radius, depth) });
+    if (dug.length > 10) { const old = dug.shift(); ground.removeCrater(old.id); old.mark.stop(); }
+    if (big) effects.mushroom([x, y, z], 110); else effects.blast([x, y + 2, z], 15);
+    effects.shake([x, y, z], big ? 3 : 1.6);
+    pieces?.shown.stop();
+    const n = 90, p = { count: n, position: new Float64Array(3 * n), velocity: new Float64Array(3 * n), dragPerMass: new Float64Array(n), bounce: new Float64Array(n), landed: new Uint8Array(n), size: new Float64Array(n) };
+    for (let i = 0; i < n; i++) {
+      const a = chips.range(0, 2 * Math.PI), out = chips.range(3, 21), size = chips.range(0.5, 1.7);
+      p.position.set([x, y + 1, z], 3 * i); p.velocity.set([out * Math.cos(a), chips.range(12, 32), out * Math.sin(a)], 3 * i);
+      p.dragPerMass[i] = 0.006 / size; p.bounce[i] = chips.range(0.2, 0.5); p.size[i] = size;
+    }
+    pieces = { p, shown: effects.showPieces(p) };
+    due = t + REST + (big ? 6 : 0);
+  }
+  return {
+    phase: "flight", dug,
+    get flight() { return flight; }, get shots() { return shots; }, get pieces() { return pieces?.p; },
+    step(t, dt) {
+      if (!aim && !flight && t >= due) choose(t);
+      turnWas[0] = turn[0]; turnWas[1] = turn[1];
+      if (aim?.shot) {
+        const left = Math.atan2(Math.cos(aim.shot.bearing), Math.sin(aim.shot.bearing)) - turn[0], k = 1 - Math.exp(-2.5 * dt);
+        turn[0] += Math.atan2(Math.sin(left), Math.cos(left)) * k; turn[1] += (aim.shot.elevation - turn[1]) * k;
+        if (!aim.shown && t >= aim.fires - 1.4) { aim.shown = true; effects.beam([muzzle[0], muzzle[1] + 1, muzzle[2]], aim.target, 0.7); }
+        if (t >= aim.fires) fire_(t);
+      }
+      if (flight) {
+        for (let k = 0; k < 3; k++) was[k] = now[k];
+        shellAt(flight.path, t + dt, now);
+        for (let k = 0; k < 3; k++) velocity[k] = (now[k] - was[k]) / dt;
+        if (t + dt >= flight.hitTime) land(t);
+      }
+      if (pieces) stepPieces(pieces.p, t, dt, wind, ground);
+    },
+    draw({ blend }) {
+      barrel.rotation.set(-(turnWas[1] + blend * (turn[1] - turnWas[1])), turnWas[0] + blend * (turn[0] - turnWas[0]), 0);
+      shell.visible = drawn && Boolean(flight);
+      if (!flight) return;
+      shell.position.set(...was.map((v, k) => v + blend * (now[k] - v)));
+      effects.pointAlong(shell, velocity);
+    },
+    setOn() {}, setDrawn(value) { drawn = value; cannon.visible = value; shell.visible = value && Boolean(flight); }, dispose() {},
+  };
+});
+
+// ---- the view, and the shake, which moves the picture and never the camera ----
+const wide = canvas.clientWidth / canvas.clientHeight, back = wide < 1 ? 150 : 95;
+const eye = [site.x - back * Math.cos(0.35), 0, site.z - back * Math.sin(0.35)];
+stage.camera.position.set(eye[0], Math.max(site.y + 40, ground.height(eye[0], eye[2]) + 18), eye[2]);
+stage.controls.target.set(site.x + 75, site.y + 9, site.z + 27);
+stage.controls.update();
+const offset = [0, 0, 0], shift = new THREE.Matrix4();
+stage.scene.onBeforeRender = (renderer, scene, camera) => {
+  effects.shakeOffset(offset);
+  if (!offset[0] && !offset[1] && !offset[2]) return;
+  camera.matrixWorld.premultiply(shift.makeTranslation(...offset));
+  camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+};
+
+const effect = ([name, says]) => ({ group: "Effects", name: says, on: true, change: (on) => effects.setEffect(name, on) });
+createSettingsPanel([
+  ...[["blast", "blasts"], ["mushroom", "mushroom cloud"], ["burst", "burst at the muzzle"], ["showPieces", "flying stones"], ["dressCrater", "burnt craters"], ["trail", "trail"], ["glow", "glow at speed"],
+    ["beam", "aiming beam"], ["shake", "camera shake"], ["steam", "steam"], ["smoke", "camp fire smoke"], ["rotor", "windmill"]].map(effect),
+  { group: "World", name: "wind", on: true, change: (on) => world.set("air", on) },
+]);
+
+stage.frame((seconds) => {
+  world.advance(seconds);
+  world.draw({ camera: stage.camera });
+});
+Object.assign(window, { stage, world, ground, effects, cannon: state, lasting });        // for the console, and for the test
+</script>
