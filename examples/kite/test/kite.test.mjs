@@ -2,6 +2,7 @@
 // check.mjs covers the ones that do: that the browser's maths matches the sel.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { kite, fly, frame, ripple, hold, SPEED, CLEAR } from "../kite.mjs";
 import { ground, wmag, cloud, wx, wy, wz } from "../../../engine/field.mjs";
 
@@ -77,4 +78,10 @@ test("the sail faces the wind and ripples without tearing", () => {
   for (let u = -1; u <= 1; u += 0.25) for (let v = -1; v <= 1; v += 0.25) {
     assert.ok(Math.abs(ripple(u, v, f.speed, 2.5)) < 0.35, "the sail billowed further than it is wide");
   }
+});
+
+test("the browser's search names the exact lines of kite.sel", () => {
+  const read = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
+  const plain = (s) => s.replace(/^\s*(--.*|\*)/gm, " ").replace(/\s+/g, " ").trim();
+  assert.ok(plain(read("../kite.mjs")).includes(`sel: ${plain(read("../kite.sel"))}`));
 });
