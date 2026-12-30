@@ -1,5 +1,5 @@
 // Written by engine/tools/compile_sel.py. Do not edit: change sel/effects.sel and run it again.
-// sha256 of sel/effects.sel: fbc8a3a4ecc74f17c232e113b4bd57f81cf36b753d3de36e09981e5ca4e591fd
+// sha256 of sel/effects.sel: c938dfd6cf5d16457d8d5135935864a625b56c57c6fe3111c5f894ba1bc8d9f5
 // sel 1.5.0, sel2metal 0.2.0
 
 export const glsl = {
@@ -199,12 +199,12 @@ glow: `float effects_glow(float a_speed) {
 
 tip_ratio: `const float effects_tip_ratio = 6.0;`,
 
-rotor_fastest: `const float effects_rotor_fastest = 4.0;`,
+rotor_fastest: `const float effects_rotor_fastest = 2.5;`,
 
 rotor_spin: `float effects_rotor_spin(float a_speed, float a_radius) {
   float s0 = 6.0 * a_speed;
   float s1 = s0 / a_radius;
-  float s2 = min(4.0, s1);
+  float s2 = min(2.5, s1);
   return s2;
 }`,
 

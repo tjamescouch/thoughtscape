@@ -11,7 +11,7 @@ game engine where worlds described in plain-english owl specifications become se
 - [terrain](components/terrain.md) - seeded island, craters, ground that can be dug and piled, and its mesh [partial: built; people have yet to judge its looks, and there is no water to read it]
 - [water](components/water.md) - swell, and shallow water that floods and drains over changing ground [not-implemented: planned]
 - [air-and-sky](components/air-and-sky.md) - one wind over the hills, and the clouds, grass and sky that show it [not-implemented: planned]
-- [flight-and-effects](components/flight-and-effects.md) - shells, pieces, drones and gliders in that wind, with blasts, smoke and trails [not-implemented: planned]
+- [flight-and-effects](components/flight-and-effects.md) - shells, pieces, drones and gliders in that wind, with blasts, smoke and trails [partial: see its own tags]
 - [view](components/view.md) - cameras, binoculars, vr, building surfaces and the frame governor [not-implemented: planned]
 - [spin-flight](components/spin-flight.md) - dimpled and smooth balls, and shells from smooth and rifled bores [not-implemented: planned]
 - [wind-tunnel](components/wind-tunnel.md) - live air around one golf ball in a stream [not-implemented: planned]

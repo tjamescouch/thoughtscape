@@ -1,5 +1,5 @@
 // Written by engine/tools/compile_sel.py. Do not edit: change sel/effects.sel and run it again.
-// sha256 of sel/effects.sel: fbc8a3a4ecc74f17c232e113b4bd57f81cf36b753d3de36e09981e5ca4e591fd
+// sha256 of sel/effects.sel: c938dfd6cf5d16457d8d5135935864a625b56c57c6fe3111c5f894ba1bc8d9f5
 // sel 1.5.0, sel2metal 0.2.0
 
 export function clip(x) {
@@ -197,12 +197,12 @@ export function glow(speed) {
 
 export const tip_ratio = 6;
 
-export const rotor_fastest = 4;
+export const rotor_fastest = 2.5;
 
 export function rotor_spin(speed, radius) {
   const $0 = 6 * speed;
   const $1 = $0 / radius;
-  const $2 = Math.min(4, $1);
+  const $2 = Math.min(2.5, $1);
   return $2;
 }
 

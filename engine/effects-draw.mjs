@@ -249,7 +249,7 @@ export function makeEffects(stage, { wind, ground, random, calm = false }) {
       wind(at[0], at[1], at[2], t, w);
       const speed = Math.hypot(w[0], w[2]);
       if (speed > 1e-3) { const left = Math.atan2(-w[0], -w[2]) - yaw; yaw += Math.atan2(Math.sin(left), Math.cos(left)) * s.rotor_turns(dt); }
-      spin -= s.rotor_spin(speed, radius) * dt;
+      spin -= (calm ? 0.4 : 1) * s.rotor_spin(speed, radius) * dt;
       this.was = this.now; this.now = [yaw, spin];
     } });
   };

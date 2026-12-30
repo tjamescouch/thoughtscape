@@ -69,4 +69,154 @@ describe("effects, drawn", { skip: noChrome }, () => {
     console.log(JSON.stringify(seen));
     assert.ok(seen.rate > 2, `${seen.rate} flashes a second`);
   });
+
+  const START = {
+    blast: () => effects.blast([0, 4, 0], 9), burst: () => effects.burst([0, 9, 0], 9), mushroom: () => effects.mushroom([0, 0, -20], 50),
+    beam: () => effects.beam([-20, 4, 0], [20, 14, 0], 2), steam: () => effects.steam([0, 0, 0], 9), smoke: () => effects.smoke([0, 0, 0], 2, 60),
+    trail: () => { window.fly = [-18, 9, 0]; effects.trail(fly, 5); }, dressCrater: () => effects.dressCrater(0, 20, 9, 3),
+    showPieces: () => effects.showPieces({ count: 3, position: [-9, 5, 0, 0, 9, 0, 9, 5, 0], velocity: new Float64Array(9), landed: new Uint8Array(3), size: [4, 4, 4] }),
+    glow: () => { const o = new THREE.Object3D(); o.position.set(0, 9, 20); stage.scene.add(o); effects.glow(o, [0, 0, 320]); },
+    rotor: () => { const o = new THREE.Mesh(new THREE.BoxGeometry(24, 2, 1), new THREE.MeshStandardMaterial()); o.position.set(0, 12, 0); stage.scene.add(o); effects.rotor(o, [0, 12, 0], 12); },
+  };
+  test("each effect is seen, and switching it off takes only it away; an unknown name is refused", async (t) => {
+    const p = await page(t);
+    for (const name of NAMES.filter((n) => n !== "shake")) {
+      const seen = await p.run(async (name, start) => {
+        const bare = shot();
+        (0, eval)(`(${start})`)();
+        for (let i = 0; i < 45; i++) { if (window.fly) fly[0] += 0.7; go(1 / 60); }
+        const there = shot();
+        effects.setEffect(name, false);
+        const off = shot(), again = name === "rotor" ? (go(0.5), shot()) : null;     // a rotor that is off stands still
+        effects.setEffect(name, true);
+        for (const o of [...stage.scene.children]) if (o.isMesh && o.geometry.type === "BoxGeometry") stage.scene.remove(o);
+        go(30);
+        return { there: differ(bare, there), off: again ? differ(off, again) : differ(bare, off) };
+      }, name, String(START[name]));
+      assert.ok(seen.there > 150, `${name} changes ${seen.there} bytes of the picture`);
+      assert.ok(seen.off < 40, `${name}, switched off, leaves ${seen.off}`);
+      // what lasts would be in the next one's way
+      await p.run(() => { window.fly = null; for (const n of ["steam", "smoke", "trail", "dressCrater", "showPieces", "glow", "rotor"]) effects.setEffect(n, false); });
+      await p.run((next) => { if (next) effects.setEffect(next, true); }, NAMES.filter((n) => n !== "shake")[NAMES.filter((n) => n !== "shake").indexOf(name) + 1]);
+    }
+    assert.match(await p.run(() => { try { effects.setEffect("fireworks", true); } catch (e) { return `${e.name}: ${e.message}`; } }), /RangeError.*fireworks/);
+    assert.deepEqual(p.problems, []);
+  });
+
+  test("a camera shake moves the picture, dies away and ends at exactly none, and never moves the camera", async (t) => {
+    const p = await page(t);
+    const seen = await p.run(() => {
+      const before = [...stage.camera.position.toArray(), ...stage.camera.quaternion.toArray()], sizes = [];
+      effects.shake([0, 0, 0], 3);
+      for (let i = 0; i < 120; i++) { go(1 / 60); show(); sizes.push(Math.hypot(...effects.shakeOffset())); }
+      return { sizes, end: effects.shakeOffset(), still: [...stage.camera.position.toArray(), ...stage.camera.quaternion.toArray()].every((v, i) => v === before[i]) };
+    });
+    const most = (from, to) => Math.max(...seen.sizes.slice(from, to));
+    assert.ok(most(0, 30) > 0.05, `${most(0, 30)} m`);
+    assert.ok(most(60, 90) < 0.5 * most(0, 30));
+    assert.deepEqual(seen.end, [0, 0, 0]);
+    assert.ok(seen.still);
+    const calm = await page(t, { calm: true });
+    assert.equal(await calm.run(() => { effects.shake([0, 0, 0], 3); let most = 0; for (let i = 0; i < 60; i++) { go(1 / 60); show(); most = Math.max(most, Math.hypot(...effects.shakeOffset())); } return most; }), 0);
+  });
+
+  test("the pieces drawn are the pieces that land: as many, in the same places", async (t) => {
+    const p = await page(t);
+    const seen = await p.run(async () => {
+      const { stepPieces } = await import("/engine/flight.mjs"), n = 60, { range } = (await import("/engine/world.mjs")).createWorld({ seed: 3, ground }).add("chips", (random) => ({ ...random.stream("x"), phase: "flight", step() {}, setOn() {}, dispose() {} }));
+      const pieces = { count: n, position: new Float64Array(3 * n), velocity: new Float64Array(3 * n), dragPerMass: new Float64Array(n).fill(0.01), bounce: new Float64Array(n).fill(0.4), landed: new Uint8Array(n) };
+      for (let i = 0; i < n; i++) { pieces.position[3 * i + 1] = 2; pieces.velocity.set([range(-14, 14), range(5, 25), range(-14, 14)], 3 * i); }
+      effects.showPieces(pieces);
+      let off = 0;
+      const mesh = () => { let m; stage.scene.traverse((o) => { if (o.name === "pieces") m = o; }); return m; }, m4 = new THREE.Matrix4(), at = new THREE.Vector3();
+      const compare = (where) => { for (let i = 0; i < n; i++) { mesh().getMatrixAt(i, m4); at.setFromMatrixPosition(m4); off = Math.max(off, Math.hypot(at.x - where[3 * i], at.y - where[3 * i + 1], at.z - where[3 * i + 2])); } };
+      for (let i = 0; i < 1800; i++) {
+        stepPieces(pieces, world.t, world.dt, (x, y, z, t, out) => { out[0] = 4; out[1] = 0; out[2] = 1; return out; }, ground);
+        const was = i % 100 === 0 && Float64Array.from(pieces.position);
+        go(1 / 60);
+        // a picture at the end of a step shows the state that step began with or ended with, and never one of its own
+        if (was) { show(); compare(was); }
+      }
+      go(0.1); show();
+      const flying = off; off = 0; compare(pieces.position);
+      return { flying, lying: off, count: mesh().count, n, landed: pieces.landed.reduce((a, b) => a + b) };
+    });
+    assert.equal(seen.count, seen.n);
+    assert.equal(seen.landed, seen.n);
+    assert.ok(seen.flying < 0.55, `drawn ${seen.flying} m away in flight, where a step is up to 0.5 m`);
+    assert.ok(seen.lying < 1e-4, `drawn ${seen.lying} m from where it lies`);
+  });
+
+  test("at rest nothing is drawn, and switched off it holds nothing on the card; back on, what lasts is there again", async (t) => {
+    const p = await page(t);
+    const seen = await p.run(() => {
+      const { info } = stage.renderer, count = () => { show(); return { calls: info.render.calls, geometries: info.memory.geometries, textures: info.memory.textures, programs: info.programs.length }; };
+      const rest = count();
+      stage.scene.traverse((o) => { if (o.name === "effects") window.group = o; });
+      effects.steam([0, 0, 0], 8); effects.dressCrater(0, 12, 8, 3); effects.blast([0, 3, 0], 9); effects.mushroom([0, 0, -30], 40); effects.beam([0, 0, 0], [9, 9, 0], 1); effects.burst([0, 8, 0], 6);
+      go(1);
+      const busy = count();
+      world.set("effects", false);
+      const off = count();
+      go(1);
+      world.set("effects", true); go(2);
+      const back = count(), picture = shot();
+      return { rest, busy, off, back, picture: picture.some((v) => v) };
+    });
+    console.log(JSON.stringify(seen));
+    assert.equal(seen.rest.calls, 1, "only the plain");
+    assert.ok(seen.busy.calls > 3);
+    assert.equal(seen.off.calls, 1);
+    assert.ok(seen.off.geometries <= 1 && seen.off.textures === 0, JSON.stringify(seen.off));
+    assert.ok(seen.back.calls >= 3);
+    assert.deepEqual(p.problems, []);
+  });
+
+  test("the newest six craters smoke, for 40 s, and all of them stay to be seen", async (t) => {
+    const p = await page(t);
+    const seen = await p.run(() => {
+      const bare = shot(), smoking = () => {                 // by where the puffs are drawn: a crater every 30 m
+        const by = new Set();
+        stage.scene.traverse((o) => { const a = o.visible && o.geometry?.attributes.more && o.geometry.attributes.spot; if (a) for (let i = 0; i < o.geometry.instanceCount; i++) by.add(Math.round(a.array[4 * i] / 30 + 4)); });
+        return [...by].sort();
+      };
+      for (let i = 0; i < 9; i++) effects.dressCrater(30 * i - 120, 0, 4, 1);
+      go(1);
+      for (let i = 0; i < 6; i++) show();                    // two are laid down in each picture
+      const early = smoking(), marks = () => { show(); return stage.renderer.info.render.calls; };
+      go(48); show();
+      return { early, late: smoking(), marks: marks(), shown: differ(bare, shot()) };
+    });
+    assert.deepEqual(seen.early, [3, 4, 5, 6, 7, 8]);
+    assert.deepEqual(seen.late, []);
+    assert.equal(seen.marks, 1 + 9);
+    assert.ok(seen.shown > 500);
+  });
+
+  test("the same seed gives the same picture, bit for bit, whatever pace the frames come at", async (t) => {
+    const p = await page(t), q = await page(t);
+    const make = (steps) => {
+      effects.blast([0, 4, 0], 9); effects.steam([12, 0, 0], 6); effects.mushroom([0, 0, -30], 40);
+      for (let i = 0; i < 120 / steps; i++) { for (let k = 0; k < steps; k++) world.advance(1 / 60); show(); }
+      let sum = 0; const rgba = shot();
+      for (let i = 0; i < rgba.length; i++) sum = (sum * 31 + rgba[i]) % 4294967291;
+      return { t: world.t, sum };
+    };
+    assert.deepEqual(await p.run(make, 1), await q.run(make, 3));
+  });
+
+  test("a rotor turns to face the wind and spins with it; pointAlong turns the front of an object the way it flies", async (t) => {
+    const p = await page(t);
+    const seen = await p.run(() => {
+      const o = new THREE.Object3D(); stage.scene.add(o); effects.rotor(o, [0, 10, 0], 9);
+      go(40); show();
+      const front = new THREE.Vector3(0, 0, 1).applyQuaternion(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), o.rotation.y)), turn = o.rotation.z;
+      go(1); show();
+      const way = new THREE.Vector3(0, 0, 1).applyQuaternion(effects.pointAlong(new THREE.Object3D(), [3, 4, 0]).quaternion);
+      return { along: Math.abs(front.x * 4 + front.z * 1) / Math.hypot(4, 1), spun: Math.abs(o.rotation.z - turn), way: way.toArray() };
+    });
+    assert.ok(seen.along > 0.98, `${seen.along} of the way into the wind`);
+    assert.ok(seen.spun > 0.3, `${seen.spun} rad in a second`);
+    [0.6, 0.8, 0].forEach((v, k) => assert.ok(Math.abs(seen.way[k] - v) < 1e-9));
+  });
 });

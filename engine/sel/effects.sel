@@ -46,9 +46,10 @@ glow_full = 200
 glow(speed) = min(1.0, (speed / glow_full)^3)
 
 -- ---- a rotor ----
--- Its tips go six times as fast as the wind, up to 4 rad/s. It turns into the wind at 0.8 of what is left, each second.
+-- Its tips go six times as fast as the wind, up to 2.5 rad/s, so that three blades pass little more
+-- than once a second. It turns into the wind at 0.8 of what is left, each second.
 tip_ratio = 6
-rotor_fastest = 4
+rotor_fastest = 2.5
 rotor_spin(speed, radius) = min(rotor_fastest, tip_ratio * speed / radius)
 rotor_turns(dt) = 1 - exp(0.0 - 0.8 * dt)
 
