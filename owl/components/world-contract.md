@@ -52,6 +52,7 @@ depends on:
 
 ## invariants
 
+- when the graphics card lets go of the page, the stage draws no more and says so once, in plain words that ask to reload. what parts kept on the card is gone, so it does not try to go on
 - lengths are metres, times are seconds, speeds are m/s, masses are kg and angles are radians. `y` is up and the axes are right-handed. still sea level is `y = 0` unless a world says otherwise [not-implemented: planned]
 - a bearing is measured from `+x` toward `+z`, and an elevation up from level, as in hair trigger [not-implemented: planned]
 - arguments go position first (`x, y, z`, or an array `[x, y, z]`), then `t`, then `dt`, then other parameters, then `out`. a function that fills `out` also returns it [not-implemented: planned]

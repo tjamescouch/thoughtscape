@@ -79,6 +79,21 @@ export function createStage(canvas) {
   undo.push(() => watch.disconnect());
   fit();
 
+  // ---- a graphics card that lets go of the page, as one may after sleep or a driver's fault ----
+  // What the parts keep on the card is gone for good then, so there is no going on: say so once, and what to do.
+  let lost = null;
+  on(canvas, "webglcontextlost", () => {
+    if (lost) return;
+    renderer.setAnimationLoop(null);
+    lost = document.createElement("p");
+    lost.setAttribute("role", "alert");
+    lost.style.cssText = "position:fixed;inset:0;margin:auto;width:max-content;max-width:calc(100vw - 48px);height:max-content;box-sizing:border-box;padding:14px 18px;border-radius:12px;"
+      + "background:rgba(10,15,23,.97);border:1px solid rgba(94,234,212,.38);color:#e2e8f0;font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace";
+    lost.textContent = "The graphics card stopped drawing this page. Reload the page to start again.";
+    document.body.append(lost);
+  });
+  undo.push(() => lost?.remove());
+
   let last = null;
   on(document, "visibilitychange", () => { last = null; });   // time spent hidden is not time a slow machine lost
 
@@ -89,6 +104,7 @@ export function createStage(canvas) {
     /** Call back before every frame with the seconds since the last one, then draw the scene. null stops. */
     frame(callback) {
       last = null;
+      if (lost) return;
       renderer.setAnimationLoop(callback && ((now) => {
         const seconds = last === null ? 0 : Math.max(0, now - last) / 1000;
         last = now;

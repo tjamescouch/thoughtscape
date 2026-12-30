@@ -8,7 +8,7 @@ game engine where worlds described in plain-english owl specifications become se
 - [kite-selection-world](components/kite-selection-world.md) - playable 3d hilltop kite world proving one-word owl-to-`.sel` behavioral switching (`strongest` vs. `calmest` wind) over a constrained `@` selection
 - [owl-to-sel-authoring-loop](components/owl-to-sel-authoring-loop.md) - interactive plain-english specification compiler, moving restatement preview, and approval ledger
 - [world-contract](components/world-contract.md) - the units, fixed step, seeding and shared shapes that let engine parts be built apart and run together [partial: the shared modules and the first part, terrain, are built]
-- [terrain](components/terrain.md) - seeded island, craters, ground that can be dug and piled, and its mesh [partial: built; people have yet to judge its looks, and there is no water to read it]
+- [terrain](components/terrain.md) - seeded island, craters, ground that can be dug and piled, and its mesh [partial: built; people have yet to judge its looks]
 - [water](components/water.md) - swell, and shallow water that floods and drains over changing ground [not-implemented: planned]
 - [air-and-sky](components/air-and-sky.md) - one wind over the hills, and the clouds, grass and sky that show it [not-implemented: planned]
 - [flight-and-effects](components/flight-and-effects.md) - shells, pieces, drones and gliders in that wind, with blasts, smoke and trails [not-implemented: planned]
