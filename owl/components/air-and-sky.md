@@ -22,9 +22,10 @@ one wind that rises over hills, and the clouds, grass, streamers and sky that sh
 exposes:
 - `engine/sel/air.sel` and its generated modules [not-implemented: planned]
 - `engine/air.mjs`: `makeAir({ seed, ground, w0, wz0, swirl })` gives `wind(x, y, z, t, out)` and `rise(x, y, z, t)`, the upward part in m/s; `plainWind(x, y, z, w0, wz0, swirl, out)` is hair trigger's present wind, unchanged [not-implemented: planned]
-- `engine/clouds.mjs`: `makeClouds(stage, air, ground, options)` with `step`, `draw` and `shadow(x, z)` from `0` to `1` [not-implemented: planned]
-- `engine/sky-draw.mjs`: `makeSky(stage, options)`, `setHour(hours)`, `sunDirection(out)` [not-implemented: planned]
-- `engine/grass.mjs`: `makeGrass(stage, ground, air, count)` and `makeStreamers(stage, air, count)` [not-implemented: planned]
+- also in `engine/air.mjs`: `sunAt(hour, out)`, the sun's direction at an hour from `0` to `24` [not-implemented: planned]
+- `engine/clouds.mjs`: `makeClouds(stage, { wind, ground, sun, random })` with `shade(x, z)` and `setEffect(name, on)` for `layers`, `depth` and `shadows` [not-implemented: planned]
+- `engine/sky-draw.mjs`: `makeSky(stage, { biome, hour, dayLength })` with `sun(t, out)`, `setHour(hour)` and `setEffect(name, on)` for `day`, `stars`, `aurora` and `haze` [not-implemented: planned]
+- `engine/grass.mjs`: `makeGrass(stage, { ground, wind, biome, count, random })` and `makeStreamers(stage, { wind, ground, count, random })` [not-implemented: planned]
 - `engine/check-air.mjs` and `examples/wind-and-cloud/`, bare hills with grass, streamers and clouds [not-implemented: planned]
 
 depends on:

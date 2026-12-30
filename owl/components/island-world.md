@@ -36,3 +36,4 @@ and what follows from it:
   - judges: 40 people who play games in a browser and have seen neither
   - asked: "which looks better?", beside hair trigger at commit `6a80b2c` with the same island, hour and camera path, its effects on and its interface hidden, sides shuffled, names hidden
   - passes: 20 or more choose ours
+  - a vision model may stand in once it has matched people's answers on pairs it was not tuned on; its result is marked `by proxy`

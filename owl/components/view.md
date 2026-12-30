@@ -21,19 +21,20 @@ how a world is looked at: cameras, binoculars, vr, building surfaces, and a gove
 ## interfaces
 
 exposes:
-- `engine/view.mjs`: `makeCameras(stage, { ground, surface })` with `mode(name, target)` and `step(dt)`; `rangeAt(camera, ground)` in metres [not-implemented: planned]
-- `engine/governor.mjs`: `makeGovernor(world, order)` with `frame(milliseconds)` and `stats()` [not-implemented: planned]
+- `engine/view.mjs`: `makeCameras(stage, { ground, water, wind, random })` with `mode(name, target)`, and `sight(t)`, which gives a sight for what is in the middle of the view, or null when that is sky [not-implemented: planned]
+- `engine/governor.mjs`: `makeGovernor(world, names)` with `frame(milliseconds)` and `stats()`. `names` lists parts, first to go first. it uses only `world.setDrawn`, and never `world.set` [not-implemented: planned]
 - `engine/xr.mjs`: `makeVr(stage, cameras)` with `supported()`, `enter()`, `leave()` [not-implemented: planned]
 - `engine/materials.mjs` and `engine/sel/materials.sel`: `buildingSurface(stage, kind, seed)` [not-implemented: planned]
 - `engine/check-view.mjs` and `examples/cameras/`, a few dressed blocks that the director films [not-implemented: planned]
 
 depends on:
-- [world-contract](world-contract.md), any ground, and `surface` from whichever water is drawn [not-implemented: planned]
+- [world-contract](world-contract.md), any ground, and the water that outcomes follow [not-implemented: planned]
 
 ## invariants
 
 - the camera is never below the drawn ground or the drawn water [not-implemented: hair trigger checks the wrong surface when flowing water is on]
 - range is right within `1 m` out to `5 km`, craters included [not-implemented: hair trigger's can be `37 m` out]
+- the crosswind in a sight is the wind halfway along the line, across it [not-implemented: planned]
 - the governor counts every frame, however long, and may set aside anything that costs time, clouds first [not-implemented: planned]
 - what the governor or vr set aside comes back by itself, and a switch the person turned off stays off [not-implemented: planned]
-- the governor and the cameras never change what is simulated or decided. where a part it set aside decides something, that part keeps stepping and only its drawing stops [not-implemented: planned]
+- the governor and the cameras never change what is decided. a part that decides something keeps stepping and only its drawing stops; a visual part stops both [not-implemented: planned]

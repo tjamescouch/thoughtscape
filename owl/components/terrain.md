@@ -23,13 +23,14 @@ a seeded island with exact slopes that can be cratered, dug and piled, and a mes
 
 exposes:
 - `engine/sel/terrain.sel` and its generated modules [not-implemented: planned]
-- `engine/terrain.mjs`: `makeIsland({ seed, c0, c1, c2 })` gives a ground: `height(x, z)`, `gradX(x, z)`, `gradZ(x, z)`, `version`, `addCrater(x, z, radius, depth)`, `removeCrater(id)`; and `slopeStep(ground, x, z, dx, dz, maxSlope, out)` [not-implemented: planned]
-- `engine/ground-edit.mjs`: `makeEditableGround({ size, cells, from })` gives a ground with the same functions, plus `heights` as a `Float64Array`, `dig(x, z, radius, volume)`, `pile(x, z, radius, volume)`, `slump(dt, restingSlope)`, `wash(water, dt, strength)` and `ledger()` in cubic metres. `dig` and `pile` return the volume really moved [not-implemented: planned]
-- `engine/terrain-draw.mjs`: `makeTerrainView(stage, ground, options)` with a switch for each of refinement, smooth surface, shadows, material and plants [not-implemented: planned]
+- `engine/terrain.mjs`: `makeIsland({ seed, c0, c1, c2, craters })` gives a ground, plus `addCrater(x, z, radius, depth)`, which returns an id, and `removeCrater(id)` [not-implemented: planned]
+- also in `engine/terrain.mjs`: `slopeStep(x, z, dx, dz, maxSlope, ground, out)` fills `out` with the `[dx, dz]` allowed, and `seaBed(ground, { size, cells })` gives a sea bed [not-implemented: planned]
+- `engine/ground-edit.mjs`: `makeEditableGround({ size, cells, heights })` gives a ground, plus `heights` as a `Float64Array`, `dig(x, z, radius, volume)`, `pile(x, z, radius, volume)`, `slump(dt, restingSlope)`, `wash(dt, water, strength)` and `ledger()` in cubic metres. `dig` and `pile` return the volume really moved. the starting `heights` may be sampled from any ground. a game calls `slump` and `wash` itself, once a step, before the water steps [not-implemented: planned]
+- `engine/terrain-draw.mjs`: `makeTerrainView(stage, ground, { biome, sun, shade, water })` with `setEffect(name, on)` for `refine`, `smooth`, `shadows`, `material` and `plants` [not-implemented: planned]
 - `engine/check-terrain.mjs` and `examples/island-terrain/`, a bare island that is cratered every few seconds [not-implemented: planned]
 
 depends on:
-- [world-contract](world-contract.md). the drawing may be handed `water.surface` for the wet shore and a cloud shadow function from [air-and-sky](air-and-sky.md); without them it draws dry, sunlit ground [not-implemented: planned]
+- [world-contract](world-contract.md). the drawing may be handed `water` for the wet shore, and `sun` and `shade`; without them it draws dry ground under a fixed sun [not-implemented: planned]
 
 ## invariants
 

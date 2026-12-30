@@ -21,7 +21,7 @@ Verdicts: **move** (to the engine), **there** (the engine already has it), **gam
 | 5 | Crater dressing | page 10094 `syncHairTrigger3dCraterMeshes` | bowl, berm, newest six smoulder | on | none | move | effects |
 | 6 | Climb limits | page 6216 `stepUnitWithTerrainGradient` | a step is refused or turned along the contour above a slope limit | on | the limits per unit are rules. Resource placement reads `.slope`, which does not exist, so that test never fails anything (*read*) | move the test, not the limits | terrain |
 | 7 | Progressive mesh | `progressive-heightmap.mjs` | 65, 129, 257, 385 points a side, finest near the island's middle, built in 4.5 ms slices | on, to 129 | sliced by wall clock; hand-written | move | terrain |
-| 8 | Smooth bicubic NURBS ground | same, `evalBicubicNurbsHeightAndGrad` | rational cubic B-spline over a 129 x 129 net | off | does not pass through its heights. **Measured** on one island: off by 1.1 m on average and 7.3 m at worst, so things float or sink | move, passing through the heights | terrain |
+| 8 | Smooth bicubic NURBS ground | same, `evalBicubicNurbsHeightAndGrad` | rational cubic B-spline over a 129 x 129 net | off | does not pass through its heights. **Measured** on one island: off by 1.1 m on average and by 7.2 to 7.7 m at worst, over two sets of samples, so things float or sink | move, passing through the heights | terrain |
 | 9 | Sea bed for the water | same, bathymetry 256 x 256 | heights sampled for the ocean shaders | on | sampled at corners, read at cell centres: shifted up to about 6.6 m at the edge (*read*) | move | terrain |
 | 10 | Ground shadows and soft occlusion | page 4072 `htOccRebuild` | sun march and 16-tap occlusion over the height map | on | none | move | terrain |
 | 11 | Ground material | page 4591, 7535 | rock strata, ripples, wet shore, caustics, detail textures | on | none | move | terrain |
@@ -35,7 +35,7 @@ Verdicts: **move** (to the engine), **there** (the engine already has it), **gam
 | 14 | Dispersive swell | `ballistics.sel` `water`, `water_grad_x/z` | seven wave trains with Stokes terms, exact slopes | on | none | move | water |
 | 15 | Wave equation near the shore | `ballistics.sel` `pde_wave_step`; page 7832 | 256 x 256 height field, speed from depth, splashes | off | speed depends on the display's frame rate; bed read from an 8-bit texture in 1.25 m steps; depth clamped at 22 m (*read*) | move | water |
 | 16 | Shallow water with wetting and drying | `ballistics.sel` `swe_*`, `swe2_*`; page 8004 | second-order finite volume, 256 or 512 a side, on the graphics card | off | drops simulated time when slow without saying so; comments give other limits than the code (4.5 m/s and 6%); drawn only, nothing in the rules reads it | move | water |
-| 17 | Shallow water in plain JavaScript | `src/training/swe_checks.mjs` | the same kernels on 64-bit numbers, as a reference | tests only | **measured** 17.7 ms for one step at 64 x 64 on an M3 Ultra, about 4.3 us a cell, too slow to play with as written | move, made faster | water |
+| 17 | Shallow water in plain JavaScript | `src/training/swe_checks.mjs` | the same kernels on 64-bit numbers, as a reference | tests only | **measured** 17.7 to 21.6 ms for one step at 64 x 64 on an M3 Ultra, about 4.3 to 5.3 us a cell, too slow to play with as written | move, made faster | water |
 | 18 | Foam | page 8004-8700 | made at breaking and shore, carried, fades | with 16 | none | move | water |
 | 19 | Impacts and splashes | page `htSweImpact`, `triggerHairTriggerOceanPdeSplash` | pushes water down and lets it go | with 15, 16 | sizes are named after game events | move | water |
 | 20 | Ocean surface | page 8790 | graded 26 km mesh, Fresnel, absorption by depth, sea bed seen through it, glints, foam | on | many factors chosen by eye; ripples drift 3.4 times too fast | move | water |
@@ -48,7 +48,7 @@ Verdicts: **move** (to the engine), **there** (the engine already has it), **gam
 
 | # | feature | where | how it works | default | faults not to copy | verdict | part |
 |---|---|---|---|---|---|---|---|
-| 25 | Sheared, swirling 3D wind | `ballistics.sel` `wx`, `wy`, `wz` | wind that grows with height plus swirl | on | does not vary with time, and blows through hills: **measured** up to 76 m/s into the ground on one island. Shear has no top: 6 m/s of wind is 51 m/s at 440 m and 109 m/s at 980 m (**measured**) | move, corrected; the plain form stays available | air |
+| 25 | Sheared, swirling 3D wind | `ballistics.sel` `wx`, `wy`, `wz` | wind that grows with height plus swirl | on | does not vary with time, and blows through hills: **measured** as much as 71 to 76 m/s into the ground on one island, over two sets of samples. Shear has no top: 6 m/s of wind is 51 m/s at 440 m and 109 m/s at 980 m (**measured**) | move, corrected; the plain form stays available | air |
 | 26 | Air rising over slopes | page 19153, inside the drone only | wind along the slope, fading with height | drone only | written in the page, so shells, grass and clouds do not feel it | there at kite scale; becomes the shared wind | - |
 | 27 | Wind streamlines | page `hmWindLines` | 1,100 threads carried by the wind | off | 5.4 times too fast; frame-time step; unseeded | move | air |
 | 28 | Four-layer cloud tensor | page 4785 | vapour, water and motion on 128 x 128 x 4, carried by wind | on, off in VR | 8-bit storage rounds the slow terms to nothing; steps by frame time; its own wind; lift comes from a fixed spot at the origin, not the hills (*read*) | move | air |
@@ -135,7 +135,7 @@ The rules every part follows are in [world-contract](../owl/components/world-con
 
 | order | part | core, first | drawing, after |
 |---|---|---|---|
-| 0 | [world contract](../owl/components/world-contract.md) | `engine/world.mjs`, `engine/random.mjs`, `engine/tools/compile_sel.py` | `engine/stage.mjs`, `engine/gpu.mjs`, `engine/settings-panel.mjs` |
+| 0 | [world contract](../owl/components/world-contract.md) | `engine/world.mjs`, `engine/random.mjs`, `engine/tools/compile_sel.py` | `engine/stage.mjs`, `engine/biomes.mjs`, `engine/gpu.mjs`, `engine/settings-panel.mjs` |
 | 1 | [terrain](../owl/components/terrain.md) | `engine/sel/terrain.sel`, `engine/terrain.mjs`, `engine/ground-edit.mjs` | `engine/terrain-draw.mjs` |
 | 1 | [water](../owl/components/water.md) | `engine/sel/water.sel`, `engine/water.mjs`, `engine/water-flow.mjs` | `engine/water-gpu.mjs`, `engine/water-draw.mjs` |
 | 1 | [air and sky](../owl/components/air-and-sky.md) | `engine/sel/air.sel`, `engine/air.mjs` | `engine/clouds.mjs`, `engine/sky-draw.mjs`, `engine/grass.mjs` |
@@ -143,15 +143,15 @@ The rules every part follows are in [world-contract](../owl/components/world-con
 | 1 | [view](../owl/components/view.md) | `engine/view.mjs`, `engine/governor.mjs` | `engine/xr.mjs`, `engine/materials.mjs`, `engine/sel/materials.sel` |
 | 1 | [spin flight](../owl/components/spin-flight.md), an addition | `engine/sel/spin.sel`, `engine/spin-ball.mjs`, `engine/rigid-flight.mjs` | none |
 | 2 | [island world](../owl/components/island-world.md) | `examples/island/` | |
-| after spin flight is merged | [wind tunnel](../owl/components/wind-tunnel.md) | `engine/tunnel-gpu.mjs`, `engine/shaders/tunnel.wgsl`, `examples/wind-tunnel/` | |
+| after spin flight is merged | [wind tunnel](../owl/components/wind-tunnel.md) | `engine/sel/tunnel.sel`, `engine/tunnel-gpu.mjs`, `examples/wind-tunnel/` | |
 
-Order 0 has one owner and is small. The six parts of order 1 share no file, so six builders can work at the same time. Each also owns `engine/gen/<part>.mjs`, `engine/gen/<part>.glsl.mjs`, `engine/check-<part>.mjs`, `engine/test/<part>.test.mjs` and its own folder in `examples/`. The readmes and `owl/product.md` are left to the island world, so no two builders meet there. Nobody edits `engine/field.mjs`, `engine/sel/field.sel`, `engine/check.mjs` or `examples/kite/`.
+Order 0 has one owner and is small. It moves hair trigger's compile script; on the author's machine both compilers are under `~/dev` and not on the path, and the script looks there. Its output is committed, so only someone who changes a `.sel` file needs them. The six parts of order 1 share no file, so six builders can work at the same time. Each also owns `engine/gen/<part>.mjs`, `engine/gen/<part>.glsl.mjs`, `engine/check-<part>.mjs`, `engine/test/<part>.test.mjs` and its own folder in `examples/`. The readmes and `owl/product.md` are left to the island world, so no two builders meet there. Nobody edits `engine/field.mjs`, `engine/sel/field.sel`, `engine/check.mjs` or `examples/kite/`.
 
 ## what the two chosen games need
 
 | game | smallest set | not needed |
 |---|---|---|
-| Sandcastle | world contract; terrain core with `ground-edit.mjs`; water core with `water-flow.mjs`; then plain drawing of the ground and the water | air, flight, view, `water-gpu.mjs`, the swell |
+| Sandcastle | world contract; terrain core with `ground-edit.mjs`; water core with `water-flow.mjs`; then `terrain-draw.mjs` and `water-draw.mjs` | air, flight, view, `water-gpu.mjs`, the swell |
 | Glider | world contract; terrain core without editing; air core, then `grass.mjs` and `clouds.mjs`; `glide.mjs` from flight | water, effects, view beyond the orbit camera in `stage.mjs`, spin flight |
 
 Sandcastle waits on one risk: a fast enough flow stepper. Build `water-flow.mjs` first and time it.
@@ -168,23 +168,27 @@ Only its graphics and physics rows carry over. Hair trigger remembers them betwe
 
 ## published figures the spin and tunnel parts use
 
-Read for this plan, except where it says otherwise. A builder checks each against the paper again before writing it into `.sel`, with the source in a comment.
+Read for this plan in the papers of Choi, Muto, Crabill, Sakamoto and arXiv 1604.01814, and in Morrison's note. Anything else is second-hand and says whose words it is in. The code uses only figures someone has read, and says which paper they were read in.
 
 | what | figure | source |
 |---|---|---|
 | smooth sphere, drag against Reynolds number | `24/Re + 2.6(Re/5)/(1+(Re/5)^1.52) + 0.411(Re/263000)^-7.94/(1+(Re/263000)^-8) + 0.25(Re/10^6)/(1+Re/10^6)`: `0.42` at `2 x 10^5`, `0.17` at `3 x 10^5` | F. A. Morrison, *An Introduction to Fluid Mechanics*, 2013, eq. 8.83, and her [data correlation note](https://pages.mtu.edu/~fmorriso/cm310/DataCorrelationsforExaminations2013.pdf). The note prints `236,000` in the second place where a course note at Penn State prints `2.63 x 10^5`; settle it from the book |
 | dimpled sphere, no spin | drag falls by more than half and stays nearly level above `0.9 x 10^5` (dimple depth `0.004` of the diameter) and above `0.6 x 10^5` (depth `0.009`) | Choi, Jeon and Choi, *Physics of Fluids* 18, 041702, 2006; Bearman and Harvey, *Aeronautical Quarterly* 27, 112-122, 1976, as quoted by Choi |
-| level of that drag | about `0.21` and `0.25` | the same two, as quoted by Crabill and others, [arXiv 1806.00378](https://arxiv.org/abs/1806.00378) |
+| drag near `Re = 1.1 x 10^5` | about `0.21` (depth `0.004`), `0.25` (depth `0.009`) and `0.51` smooth | read off Choi's figure 1, which plots Bearman and Harvey's ball and Achenbach's smooth one. Achenbach's drag stays near `0.5` to `3 x 10^5` and falls near `3.6 x 10^5`, higher and later than Morrison's curve; choose one for the smooth ball and say which |
 | golf ball with spin | drag `0.24 + 0.18 S + 0.06 sin(pi (Re - 90000)/200000)`, lift constant `0.54`, spin decay constant `0.00002`; for `Re` from `70,000` to about `200,000` and `S` from `0.08` to `0.2` | Smits and Smith, *Science and Golf II*, 340-347, 1994. The constants were seen only in later patents. **The power of `S` in the lift (`0.4`) was not confirmed**; it must come from the paper |
 | golf ball at `S = 0.15` | drag about `0.28`, lift about `0.18` | Bearman and Harvey, as read off by Crabill |
 | smooth sphere with spin `S = 0.2` | lift `+0.17` at `Re = 10^4`, `-0.25` at `2 x 10^5`, `+0.18` at `1.14 x 10^6` | Muto, Tsubokura and Oshima, *Physics of Fluids* 24, 014102, 2012, table I |
 | sphere at `Re = 300` | drag `0.656`, Strouhal number `0.137`; other solvers `0.655` to `0.683` and `0.134` to `0.137` | Johnson and Patel, *Journal of Fluid Mechanics* 378, 19-70, 1999, as tabulated in [arXiv 1604.01814](https://arxiv.org/abs/1604.01814) |
 | sphere at `Re = 100` and `250` | drag `1.09` to `1.13`, and about `0.70` | the same table |
+| sphere at `Re = 3,700`, turbulent wake | drag `0.389` and `0.393`; Strouhal number `0.215`. A coarser method gave `0.355` | table 6 and section 5 of [arXiv 1604.01814](https://arxiv.org/abs/1604.01814), which quotes Rodriguez and others for the second drag and the Strouhal number |
 | steady wake gives way to shedding | about `Re = 300` | Sakamoto and Haniu, *Journal of Fluids Engineering* 112, 386-392, 1990 |
 
 `S` is surface speed over air speed, `omega r / V`. `Re` is `V d / nu`.
 
-Two things follow that surprise people. A **smooth ball at driving speed curves the wrong way**: near `Re = 2 x 10^5` its lift is negative. And below about `Re = 5 x 10^4` **no published figure shows dimples lowering drag**, so a slow tunnel cannot show it however fine its grid.
+Two things follow that surprise people.
+
+- **A spinning smooth ball can curve the wrong way.** Near `Re = 2 x 10^5` its lift was reported negative at a spin ratio of `0.2`. The drive tried below has a ratio near `0.09`, where the sign is not settled here.
+- **Dimples need speed.** For deep dimples the drop in drag starts between about `4 x 10^4` and `5 x 10^4`: Choi's figure 1 plots Bearman and Harvey's ball at about `0.49` near `4 x 10^4` and `0.35` near `4.7 x 10^4`, where a smooth ball has about `0.49`. For Choi's shallower dimples it starts near `6 x 10^4`. No figure found shows it below `4 x 10^4`, so a slow tunnel is not expected to show it however fine its grid.
 
 A trial with these figures (70 m/s, 11 degrees, 2,700 rpm, still air, the unconfirmed power taken as `0.4`) carried the dimpled ball about 213 m and a smooth ball without lift about 99 m. It is a guide for the builder, not a result.
 
@@ -206,4 +210,8 @@ The shallow figures are Choi's ball, the deep ones Crabill's. Real balls lie bet
 
 What it took others to show the effect: about 1.5 million elements fitted to the surface at `Re = 1.1 x 10^5` (Li and others, 2015, as quoted by Crabill), 30 million at `1.5 x 10^5` (Crabill), and 61 million to 1.2 billion points ([Smith and others](https://arxiv.org/abs/0811.0653)). An even grid fine enough for four cells in a shallow dimple needs about 160 million cells for a skin only a twentieth of the ball thick, so refining an even grid near the surface does not make it live.
 
-The cheapest honest route is therefore **a slow run made beforehand, saved, and labelled as a recording**: layers fitted to the surface, air model for the small eddies, `Re` near `1.1 x 10^5`, one smooth and one dimpled ball with the same grid and the same settings, not spun. A deep dimple lowers the speed at which the effect starts, which lowers the cost. None of this has been tried here.
+The cheapest honest route is therefore **a long run made beforehand, saved, and labelled as a recording**: layers fitted to the surface, a model for the smallest eddies, `Re` near `1.1 x 10^5`, one smooth and one dimpled ball with the same grid and the same settings, not spun. Deep dimples start their effect at a lower speed, which lowers the cost. The author has asked for this as the tunnel's last step. A short trial comes first and gives the author the grid, memory, disk space and hours. None of this has been tried here.
+
+### turbulence, live
+
+At `Re = 300` the wake sheds loops in a steady rhythm. That is a swirl and not turbulence. The turbulent check at `Re = 3,700` is the aim, and it is a hard one: the solution with drag `0.389` used about 230 cells across the ball, and one with about 110 near the surface came out some 10% low. An even grid that fine, wide enough for the ball to block 5% of the stream, has over a hundred million cells even at 110 across. Finer cells near the ball and in the wake are the likely way. If no live grid passes, the page says "swirling wake" and offers no turbulent setting.

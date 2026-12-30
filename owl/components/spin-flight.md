@@ -20,8 +20,8 @@ an addition beyond hair trigger. the author asked "can we model a golf ball's di
 
 exposes:
 - `engine/sel/spin.sel` and its generated modules [not-implemented: planned]
-- `engine/spin-ball.mjs`: `ballDrag(kind, re, s)`, `ballLift(kind, re, s)`, `stepBall(ball, kind, wind, t, dt)` with `kind` `smooth` or `dimpled`, `re` the Reynolds number and `s` surface speed over air speed [not-implemented: planned]
-- `engine/rigid-flight.mjs`: `makeShell({ calibre, length, nose, density })` as a cone on a cylinder, `gyroStability(shell, spin, speed, airDensity)`, `stepShell(shell, wind, t, dt)`, `fireBore(random, shell, { twist, speed })` with `twist` in calibres for one turn, or none [not-implemented: planned]
+- `engine/spin-ball.mjs`: `ballDrag(kind, re, s)` and `ballLift(kind, re, s)` give `{ value, measured }`; `stepBall(ball, t, dt, kind, wind)` changes `ball` in place: `{ position, velocity, spin }`, spin in rad/s about `x, y, z`. `kind` is `smooth` or `dimpled`, `re` the Reynolds number, `s` surface speed over air speed [not-implemented: planned]
+- `engine/rigid-flight.mjs`: `makeShell({ calibre, length, nose, density })`, a cone on a cylinder, lengths in metres; `gyroStability(shell, spin, speed, airDensity)`; `stepShell(shell, t, dt, wind)` changes `shell` in place; `fireBore(shell, { start, elevation, bearing, speed, twist }, random)` sets it flying, with `twist` in calibres for one turn, or none [not-implemented: planned]
 - `engine/check-spin.mjs` [not-implemented: planned]
 - `examples/golf-drive/`: a dimpled and a smooth ball struck alike, over and over, their paths left in the air [not-implemented: planned]
 - `examples/smooth-and-rifled/`: a round ball, a spun shell and an unspun shell fired at the same speed, over and over [not-implemented: planned]
@@ -31,14 +31,15 @@ depends on:
 
 ## invariants
 
-- every coefficient names its published source beside it in `.sel`. the sources are listed in [the port plan](../../docs/hair-trigger-port.md#published-figures-the-spin-and-tunnel-parts-use) [not-implemented: planned]
+- every coefficient names its published source beside it in `.sel`, and says who read it there. a figure seen only as quoted by someone else is not used until someone has read the original or the quoting paper is named as the source. the sources are listed in [the port plan](../../docs/hair-trigger-port.md#published-figures-the-spin-and-tunnel-parts-use) [not-implemented: planned]
 - outside the measured range of speed and spin the nearest measured value is used, and the result says so [not-implemented: planned]
-- lift of a dimpled ball follows Smits and Smith [unclear: the power of the spin in their lift formula has been seen only second-hand; who can read the 1994 paper?]
-- lift of a smooth ball follows published measurements, which turn negative near `Re = 2 x 10^5` [not-implemented: only a few points have been found, not a full table]
+- lift and drag of a spinning dimpled ball follow published measurements [not-implemented: Smits and Smith's 1994 formula has been seen only second-hand, and the power of the spin in it not at all]
+- lift of a smooth ball follows published measurements. it was reported negative near `Re = 2 x 10^5` at a spin ratio of `0.2`; the drive below has about `0.09`, where the sign is not settled here [not-implemented: only a few points have been found, not a full table]
 - a smooth ball's drag falls at a Reynolds number at least twice that of a dimpled one [not-implemented: planned]
 - struck alike at `70 m/s` with backspin of `2,700 rpm`, the dimpled ball carries at least one and a half times as far as the smooth one [not-implemented: planned]
-- sidespin turns a dimpled ball toward the side its front is turning to. a smooth ball turns the other way where the published lift is negative [not-implemented: planned]
-- a spun shell keeps its nose forward exactly when the textbook stability factor `(Ix p)² / (2 rho Iy S d V² Cma)` is above `1`; below it the shell tumbles. `Ix` and `Iy` are its moments of inertia, `p` its spin, `S` and `d` its cross-section and width, `Cma` its overturning coefficient [not-implemented: planned]
+- sidespin turns a dimpled ball toward the side its front is turning to. a smooth ball turns the other way only at speeds and spins where the published lift is negative [not-implemented: planned]
+- a shell whose textbook stability factor `(Ix p)² / (2 rho Iy S d V² Cma)` is below `1` tumbles. `Ix` and `Iy` are its moments of inertia, `p` its spin, `S` and `d` its cross-section and width, `Cma` its overturning coefficient [not-implemented: planned]
+- a factor above `1` is needed to fly nose forward but is not enough: the wobble must also die away. the shell in the example world has both, and its wobble shrinks over the flight [not-implemented: planned]
 - `Cma` comes from slender-body theory for the cone and cylinder. no measurements of a real weapon are used [not-implemented: planned]
 - the coefficients that damp the wobble decide how fast it dies away [unclear: which published figures for a plain cone and cylinder should be used?]
 - with right-hand twist a stable shell drifts right, by the textbook yaw-of-repose amount within `10%` [not-implemented: planned]
