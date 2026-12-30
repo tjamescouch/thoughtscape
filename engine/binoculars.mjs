@@ -2,8 +2,8 @@
 // key B takes them up and puts them down, and Escape puts them down.
 const TIMES = 4;
 const STYLE = `
-.ts-binoculars { position: fixed; inset: 0; z-index: 100; pointer-events: none; opacity: 0; transition: opacity .7s; }
-.ts-binoculars.up { opacity: 1; }
+.ts-binoculars { position: fixed; inset: 0; z-index: 100; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .7s, visibility .7s; }
+.ts-binoculars.up { opacity: 1; visibility: visible; }
 .ts-binoculars i { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); border-radius: 50%;
   border: 1px solid rgba(226,232,240,.85); box-shadow: 0 0 0 1px rgba(10,15,23,.6), inset 0 0 0 1px rgba(10,15,23,.6); }
 .ts-binoculars p { position: absolute; left: 50%; top: calc(50% + 40px); transform: translateX(-50%); margin: 0; padding: 6px 11px; border-radius: 8px;
