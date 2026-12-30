@@ -204,6 +204,88 @@ describe("in a browser", { skip: noChrome }, () => {
     assert.deepEqual(p.problems, []);
   });
 
+  test("stage: a sky and a camera part take over, and give back what they found when off and on dispose", async (t) => {
+    const p = await withStage(t);
+    const { looks, errors } = await p.run(async () => {
+      const { createWorld } = await import("/engine/world.mjs");
+      const { scene, controls, sunLight, skyLight } = stage;
+      const look = () => JSON.stringify([scene.background.getHex(), sunLight.color.getHex(), sunLight.intensity, sunLight.position.toArray(), skyLight.intensity, controls.enabled]);
+      /** What the contract asks of a part that takes over: take() changes things and gives back the way to undo it. */
+      const taker = (phase, take) => {
+        let giveBack = take();
+        const setOn = (on) => { giveBack?.(); giveBack = on ? take() : null; };
+        return { phase, step() {}, draw() {}, setDrawn() {}, setOn, dispose: () => setOn(false) };
+      };
+      const sky = () => taker("air", () => {
+        const was = [scene.background, sunLight.color.clone(), sunLight.intensity, sunLight.position.clone(), skyLight.intensity];
+        scene.background = new THREE.Color(0x000010); sunLight.color.set(0x8899ff); sunLight.intensity = 0.1; sunLight.position.set(1, 2, 3); skyLight.intensity = 0.2;
+        return () => { scene.background = was[0]; sunLight.color.copy(was[1]); sunLight.intensity = was[2]; sunLight.position.copy(was[3]); skyLight.intensity = was[4]; };
+      });
+      const cameras = () => taker("view", () => { const was = controls.enabled; controls.enabled = false; return () => { controls.enabled = was; }; });
+      const w = window.world = createWorld(), looks = [look()], set = (on) => { w.set("sky", on); w.set("cameras", on); looks.push(look()); };
+      w.add("sky", sky()); w.add("cameras", cameras()); looks.push(look());
+      set(false); set(true); set(false);
+      sunLight.intensity = 3; looks.push(look());            // the page's own change, while they are off
+      w.dispose(); looks.push(look());
+      const again = createWorld();
+      again.add("sky", sky()); again.add("cameras", cameras()); again.dispose(); looks.push(look());
+      return { looks, errors: stage.gl.getError() };
+    });
+    const [bare, taken, off, on, off2, changed, disposed, disposedOn] = looks;
+    assert.notEqual(taken, bare);
+    assert.deepEqual([off, on, off2], [bare, taken, bare]);
+    assert.deepEqual([disposed, disposedOn], [changed, changed], "given back once, and also when disposed of while on");
+    assert.equal(errors, 0);
+    const start = await where(p);
+    await p.down("w", "KeyW"); await pictures(p, 5); await p.up("w", "KeyW");
+    assert.ok(moved(start, await where(p)), "the page's own camera flies again");
+    assert.deepEqual(p.problems, []);
+  });
+
+  test("gpu: a part that steps on the card holds none of it while off, and goes on from its kept state", async (t) => {
+    const p = await withGpu(t);
+    const { ran, kept, held, shown, error } = await p.run(async () => {
+      const { createWorld } = await import("/engine/world.mjs");
+      let live = 0;
+      const target = () => { const made = gpu.target(2, 2), free = made.dispose; live++; made.dispose = () => { live--; free(); }; return made; };
+      const add = gpu.program("uniform sampler2D u; uniform float dt; void main() { result = texelFetch(u, ivec2(gl_FragCoord.xy), 0) + dt * 0.3; }");
+      const mix = gpu.program("uniform sampler2D a, b; uniform float blend; void main() { result = mix(texelFetch(a, ivec2(0), 0), texelFetch(b, ivec2(0), 0), blend); }");
+      const picture = gpu.target(1, 1);
+      let before = target(), after = target(), kept = null;
+      const part = {
+        phase: "water",
+        step(t, dt) { [before, after] = [after, before]; gpu.run(add, after, { u: before, dt }); },
+        draw({ blend }) { gpu.run(mix, picture, { a: before, b: after, blend }); },
+        setDrawn() {},
+        setOn(on) {
+          if (on) { before = target(); after = target(); before.write(kept[0]); after.write(kept[1]); kept = null; }
+          else { kept = [before.read(), after.read()]; before.dispose(); after.dispose(); }
+        },
+        dispose() {},
+      };
+      const run = (pause) => {
+        const w = createWorld({ dt: 0.25 });
+        w.add("waves", part, { visual: true });
+        const start = after.read()[0];
+        w.advance(0.875);
+        w.draw({});
+        const drawn = picture.read()[0];
+        let held = null, same = true;
+        if (pause) {
+          w.set("waves", false); held = live; w.advance(1); w.set("waves", true); w.draw({});
+          same = picture.read()[0] === drawn;
+        }
+        w.advance(0.25); w.draw({});
+        return { grew: after.read()[0] - start, held, same };
+      };
+      const plain = run(false), paused = run(true);
+      return { ran: [plain.grew, paused.grew], kept: paused.same, held: paused.held, shown: live, error: gl.getError() };
+    });
+    assert.ok(Math.abs(ran[0] - 0.3) < 1e-6 && Math.abs(ran[1] - 0.3) < 1e-6, `four steps grew it by ${ran}`);
+    assert.deepEqual({ kept, held, shown, error }, { kept: true, held: 0, shown: 2, error: 0 });
+    assert.deepEqual(p.problems, []);
+  });
+
   // ---- settings-panel.mjs ----
   test("settings: one button at the bottom left, worked by keyboard alone, at desktop and phone width", async (t) => {
     for (const options of [{ width: 1280, height: 800 }, { width: 375, height: 700, calm: true }]) {

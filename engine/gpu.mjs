@@ -106,7 +106,8 @@ export function createGpu(gl) {
 
     /**
      * width x height cells of four 32-bit floats, all 0 at first. linear: smooth between cells when sampled, where the
-     * card can. write(numbers) fills it, row by row from y = 0. read() is for tests and checks only.
+     * card can. write(numbers) fills it, row by row from y = 0. read() makes the page wait for the card: it
+     * is for tests, checks and keeping a part's state while it is off.
      */
     target(width, height, { linear = false } = {}) {
       if (!floatTargets) throw new Error("this card cannot draw into float targets; ask floatTargets first and draw the plain version");

@@ -10,6 +10,7 @@ const FLY = {                    // where each key goes: ahead, right, up. By pl
   KeyE: [0, 0, 1], KeyQ: [0, 0, -1],
 };
 
+/** A part that takes over the lights, scene.background or controls puts back what it found when it is off or disposed of. */
 export function createStage(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
