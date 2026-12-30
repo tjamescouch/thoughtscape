@@ -41,7 +41,8 @@ export function makeFlow({ size, cells, ground, level = 0, wind, drag = bed_drag
   const h0 = array(), qx0 = array(), qz0 = array(), dh = array(), dx = array(), dz = array();
   let out = null, share = null;                                               // for squares that would be overdrawn
   const edge = { "-x": null, "+x": null, "-z": null, "+z": null };            // the sea level beyond, or null for a wall
-  let seen, tideIn = 0, tideOut = 0, added = 0, removed = 0;
+  const done = [];                                                            // the last things done to it, for whoever repeats them
+  let seen, steps = 0, actions = 0, tideIn = 0, tideOut = 0, added = 0, removed = 0;
 
   /** Read the ground where it has changed. The water over it keeps its depth. */
   function readGround() {
@@ -234,6 +235,8 @@ export function makeFlow({ size, cells, ground, level = 0, wind, drag = bed_drag
     return now - was;
   }
 
+  const note = (what) => { done.push(what); actions++; if (done.length > 32) done.shift(); };
+
   /** The water there is, in metres over all squares. Kahan's sum, as it is compared to the last digits. */
   function sum() {
     let s = 0, lost = 0;
@@ -247,7 +250,7 @@ export function makeFlow({ size, cells, ground, level = 0, wind, drag = bed_drag
 
   return {
     phase: "water",
-    size, cells,
+    size, cells, ground,
 
     step(t, dt) {
       above0("dt", dt);
@@ -259,7 +262,10 @@ export function makeFlow({ size, cells, ground, level = 0, wind, drag = bed_drag
         stage(ratio, true);
       }
       rub(t, dt);
+      steps++;
     },
+    /** How many steps it has taken. */
+    get steps() { return steps; },
     setOn() {},
     dispose() {},
 
@@ -297,6 +303,7 @@ export function makeFlow({ size, cells, ground, level = 0, wind, drag = bed_drag
       around(x, z, radius, 1, (k, r2) => { if (k >= 0) moved += change(k, volume * heap(r2) / (shares * area)); });
       moved *= area;
       if (moved > 0) added += moved; else removed -= moved;
+      if (moved !== 0) note({ what: "add", x, z, radius: Math.max(radius, wide), volume: moved });
       return moved;
     },
     /**
@@ -313,7 +320,14 @@ export function makeFlow({ size, cells, ground, level = 0, wind, drag = bed_drag
       around(x, z, radius, 2, (k, r2) => { if (wet(k) && push * dent(r2) < 0) give.push([k, Math.abs(dent(r2)) / room]); });
       around(x, z, radius, 2, (k, r2) => { if (wet(k) && push * dent(r2) > 0) taken -= change(k, -push * dent(r2)); });
       for (const [k, part] of give) change(k, taken * part);
+      if (taken > 0) note({ what: "strike", x, z, radius: Math.max(radius, wide), push });
     },
+
+    /** What add and strike have done since there were seen of them, oldest first, or null if that is too long ago; and how many there are now. */
+    since: (seen) => ({ actions, done: actions - seen > done.length ? null : done.slice(done.length - (actions - seen)) }),
+    /** The sea level beyond each edge, or null for a wall. */
+    edgeLevels: () => ({ ...edge }),
+    drag,
 
     /** Cubic metres since the start: start + tideIn - tideOut + added - removed is now. */
     ledger: () => ({ start, tideIn, tideOut, added, removed, now: sum() * area }),

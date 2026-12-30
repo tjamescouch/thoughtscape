@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Shore water</title>
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #6aa0c0; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  canvas:focus-visible { outline: 2px solid #5eead4; outline-offset: -2px; }
+</style>
+<canvas role="img" tabindex="0" aria-label="A beach where the tide comes in over a mound of sand and goes out again"></canvas>
+<script type="importmap">{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }</script>
+<script type="module">
+// A bare beach. The tide and the waves come in at one edge, and every shore, pool and channel is the flow's own doing.
+import * as THREE from "three";
+import { biome, BIOME_NAMES } from "../../engine/biomes.mjs";
+import { createGpu } from "../../engine/gpu.mjs";
+import { createSettingsPanel } from "../../engine/settings-panel.mjs";
+import { createStage } from "../../engine/stage.mjs";
+import { makeFlow } from "../../engine/water-flow.mjs";
+import { makeFlowPicture } from "../../engine/water-gpu.mjs";
+import { makeWaterView } from "../../engine/water-draw.mjs";
+import { createWorld } from "../../engine/world.mjs";
+
+const asked = new URLSearchParams(location.search), calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const name = asked.get("biome"), colours = biome(BIOME_NAMES.includes(name) ? name : "beach");
+
+// ---- the beach: a slope with a mound in the middle of it, and low ripples of sand ----
+const SIZE = 24, CELLS = 96;
+const bump = (x, z, wide) => Math.exp(-(x * x + z * z) / (wide * wide));
+const ground = {
+  version: 0,
+  height: (x, z) => 0.13 * x + 0.02 * Math.sin(0.55 * z + 0.4 * x) - 1.1 * bump(x + 12, 0, 60) * Math.min(1, Math.max(0, (-x - 9) / 12)) + 0.55 * bump(x + 2.5, z - 0.5, 2.3) + 0.38 * bump(x + 4, z + 6.5, 1.7) - 0.28 * bump(x - 1.6, z - 1, 2.4),
+};
+
+const stage = createStage(document.querySelector("canvas")), world = createWorld({ seed: 1, ground });
+const flow = world.add("flow", makeFlow({ size: SIZE, cells: CELLS, ground }));
+
+// ---- the tide, and waves that come in with it ----
+const TIDE = calm ? 120 : 48;
+world.add("tide", {
+  phase: "terrain",
+  step(t) {
+    const swell = calm ? 0 : 0.17 * Math.sin(2.1 * t) * (0.65 + 0.35 * Math.sin(0.37 * t));
+    flow.setEdgeLevel("-x", 0.35 * Math.sin(2 * Math.PI * t / TIDE) + swell * Math.min(1, t / 3));
+  },
+  setOn() {}, dispose() {},
+});
+
+const gpu = createGpu(stage.gl);
+let picture;
+if (gpu.floatTargets) picture = world.add("flow picture", makeFlowPicture(gpu, flow, { cells: 256 }), { visual: true });
+const view = world.add("view", makeWaterView(stage, flow, { picture, biome: colours }), { visual: true });
+
+// ---- the sand: fine squares where the water is, ever wider ones out to the horizon, darker where it is wet ----
+const at = [];
+for (let i = 0; i <= 240; i++) at.push((i / 240 - 0.5) * SIZE);
+for (let step = 0.2, x = SIZE / 2; x < 12000; step *= 1.35) { x += step; at.push(x); at.unshift(-x); }
+const places = [], index = [], n = at.length;
+at.forEach((z, j) => at.forEach((x, i) => {
+  places.push(x, x < 40 ? ground.height(x, z) : 5.2 + 0.02 * (x - 40) ** 0.7, z);
+  if (i && j) { const k = j * n + i; index.push(k - n - 1, k - 1, k - n, k - n, k - 1, k); }
+}));
+const shape = new THREE.BufferGeometry();
+shape.setAttribute("position", new THREE.Float32BufferAttribute(places, 3));
+shape.setIndex(index);
+shape.computeVertexNormals();
+const wetness = new Uint8Array(CELLS * CELLS), wet = new THREE.DataTexture(wetness, CELLS, CELLS, THREE.RedFormat);
+wet.minFilter = wet.magFilter = THREE.LinearFilter;
+const sand = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...colours.sand, THREE.SRGBColorSpace).multiply(new THREE.Color(1.3, 1.16, 1.12)), roughness: 0.95 });
+sand.onBeforeCompile = (sh) => {
+  sh.uniforms.wet = { value: wet };
+  sh.vertexShader = sh.vertexShader.replace("void main() {", "varying vec3 at;\nvoid main() {\n  at = position;");
+  sh.fragmentShader = sh.fragmentShader.replace("void main() {", `varying vec3 at;
+    uniform sampler2D wet;
+    float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+    float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y); }
+    void main() {`)
+    .replace("#include <color_fragment>", `
+      float far = max(fwidth(at.x), fwidth(at.z)), damp = smoothstep(0.0, 0.9, texture2D(wet, at.xz / ${SIZE.toFixed(1)} + 0.5).r);
+      diffuseColor.rgb *= 0.90 + 0.12 * noise(at.xz * 0.7) + 0.10 * noise(at.xz * 3.1 + 7.0) * (1.0 - smoothstep(0.1, 0.4, far)) + 0.14 * (noise(at.xz * 60.0) - 0.5) * (1.0 - smoothstep(0.006, 0.03, far));
+      diffuseColor.rgb *= mix(vec3(1.0), vec3(0.60, 0.57, 0.55), damp);`)
+    .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(roughness, 0.62, damp);");
+};
+stage.scene.add(new THREE.Mesh(shape, sand));
+stage.scene.fog = new THREE.FogExp2(stage.scene.background, 0.00035);
+stage.scene.background.setRGB(...colours.fog, THREE.SRGBColorSpace);
+let now;
+world.add("damp sand", {
+  phase: "effects",
+  step(t, dt) {
+    if (Math.round(t / dt) % 6) return;                       // ten times a second is plenty
+    now = flow.state(now);
+    for (let k = 0; k < wetness.length; k++) wetness[k] = now.depth[k] > 0.002 ? 255 : Math.max(0, wetness[k] - 1.6);
+    wet.needsUpdate = true;
+  },
+  setOn() {}, dispose() { wet.dispose(); },
+});
+
+// ---- the view: from the dry sand, out over the mound to sea and toward the sun ----
+const { camera, controls } = stage;
+camera.position.set(9.5, 3.6, 6.5);
+controls.target.set(-3.2, -0.2, -1.2);
+camera.near = 0.2; camera.far = 20000;
+controls.maxDistance = 400;
+controls.maxPolarAngle = 1.5;
+function fit() {                                              // a narrow window stands further back
+  const wide = innerWidth / innerHeight;
+  camera.fov = wide < 1 ? 58 : 38;
+  camera.updateProjectionMatrix();
+}
+fit();
+addEventListener("resize", fit);
+controls.update();
+
+if (calm) for (const effect of ["ribbons", "glints", "caustics"]) view.setEffect(effect, false);
+createSettingsPanel([
+  ...[["ribbons", "ribbons along the flow"], ["foam", "foam"], ["caustics", "light on the bed"], ["glints", "sun glints"]]
+    .map(([effect, says]) => ({ group: "Water", name: says, on: !calm || effect === "foam", change: (on) => view.setEffect(effect, on) })),
+  ...(picture ? [{ group: "Water", name: "finer flow, on the graphics card", on: true, change: (on) => world.set("flow picture", on) }] : []),
+]);
+
+stage.frame((seconds) => {
+  world.advance(seconds);
+  world.draw({ camera });
+});
+Object.assign(window, { stage, world, flow, picture, view, gpu });    // for the console, and for the test
+</script>
+</html>
