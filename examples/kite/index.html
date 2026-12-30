@@ -337,14 +337,14 @@ let t = 0, last = performance.now(), layer = 0, said = 0;
 for (const l of cloudLayers) paintCloud(l, 0);
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt;
-  const walk = 22 * dt;
+  const walk = 22 * dt, was = handPos();
   if (keys.has("ArrowUp")) handXZ[1] += walk; if (keys.has("ArrowDown")) handXZ[1] -= walk;
   if (keys.has("ArrowRight")) handXZ[0] += walk; if (keys.has("ArrowLeft")) handXZ[0] -= walk;
   if (keys.has("]")) len = Math.min(70, len + 22 * dt); if (keys.has("[")) len = Math.max(8, len - 22 * dt);
   handXZ = [Math.max(0, Math.min(M, handXZ[0])), Math.max(0, Math.min(M, handXZ[1]))];
   const hand = handPos();
 
-  pos = fly(pos, kite(hand, len, t, want, pos), hand, len, dt);
+  pos = fly(pos, kite(hand, len, t, want, pos), hand, len, dt, was);
   const f = shapeSail(t);
   person.position.set(hand[0], hand[1] - 0.9, hand[2]);
 

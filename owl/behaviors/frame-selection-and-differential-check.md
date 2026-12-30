@@ -12,6 +12,6 @@ end-to-end runtime and verification flow from player movement and behavioral swi
 
 ## failure modes
 
-- string length is too short to reach `12 m` above steep ground: `hold` places the kite as high above the hand as the string length permits (`min(ground + 12, handY + len)`) without stretching the string [partial: see the string and clearance [invariants](../components/kite-selection-world.md#invariants)].
+- string length is too short to reach `12 m` above steep ground: `hold` places the kite as high above the hand as the string length permits (`min(ground + 12, handY + len)`) without stretching the string.
 - wind speed is locally flat or multiple points tie in score (such as standing on the hilltop crest while seeking calmest wind): distance tie-breaking (`1e-9 * ||p - from||`) keeps the kite anchored near its current position rather than jittering across symmetric minima.
 - `engine/field.mjs` drifts from `engine/sel/field.sel` by `> 1e-9` or `examples/kite/kite.mjs` finds worse wind than `sel`: `check.mjs` prints the offending point and exits with status `1`.

@@ -1,18 +1,47 @@
-// The kite itself: its choice (from kite.sel) and how it flies and ripples (from product.md).
+// The kite itself: its choice (from kite.sel) and how it flies and ripples.
+// Its spec is owl/components/kite-selection-world.md, quoted below as "spec".
 // The hill, the wind and the clouds come from the engine, which is the browser's copy of field.sel.
-import { wmag, ground, windVec } from "../../engine/field.mjs";
+import { wmag, ground, ground_gx, ground_gz, windVec } from "../../engine/field.mjs";
 
-export const SPEED = 11;          // spec: "never faster than its own speed, so it trails"
-export const CLEAR = 12;          // spec: a kite needs air under it, 12 m of it
+export const SPEED = 11;          // spec: "at no more than its 11 m/s flight speed"
+export const CLEAR = 12;          // spec: "never within 12 m of the hill when len permits"
 
-/** Keep a point inside the string and clear of the hill. Spec: the string never stretches. */
+const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+const sub = (a, b) => add(a, b, -1);
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const size = (a) => Math.hypot(...a);
+const gap = (a, b) => size(sub(a, b));
+
+/** How far a point is above the floor: 0 is exactly CLEAR above the hill. */
+const spare = (p) => p[1] - ground(p[0], p[2]) - CLEAR;
+/** The way to more clearance: the gradient of spare. */
+const uphill = (p) => [-ground_gx(p[0], p[2]), 1, -ground_gz(p[0], p[2])];
+/** The nearest point of a ball. */
+const into = (p, c, r) => { const d = gap(p, c); return d <= r ? p : add(c, sub(p, c), r / d); };
+/** The nearest point that is clear of the hill, taking the slope there as flat. */
+const lifted = (p) => { const g = uphill(p); return add(p, g, Math.max(0, -spare(p)) / dot(g, g)); };
+/** Between `low`, under the floor, and `high`, above it: a point of the floor, on its clear side. */
+const surface = (low, high) => {
+  for (let i = 0; i < 40; i++) {
+    const mid = add(low, sub(high, low), 0.5);
+    if (spare(mid) >= 0) high = mid; else low = mid;
+  }
+  return high;
+};
+
+/** Whether there is clear air straight above the hand, within the string. Spec: "from 10.3 m of string up". */
+const reaches = (hand, len) => spare(add(hand, [0, len, 0])) >= 0;
+
+/**
+ * Bring a point inside the string and clear of the hill, both at once, moving it little.
+ * Spec: on a string too short to reach clear air the kite is "len straight above the hand".
+ */
 export function hold(p, hand, len) {
-  const d = [p[0] - hand[0], p[1] - hand[1], p[2] - hand[2]];
-  const r = Math.hypot(...d);
-  let q = r <= len ? [...p] : [hand[0] + (d[0] / r) * len, hand[1] + (d[1] / r) * len, hand[2] + (d[2] / r) * len];
-  const floor = ground(q[0], q[2]) + CLEAR;
-  if (q[1] < floor) q[1] = Math.min(floor, hand[1] + len);
-  return q;
+  const top = add(hand, [0, len, 0]);
+  if (!reaches(hand, len)) return top;
+  let q = into(p, hand, len);
+  for (let i = 0; i < 3 && spare(q) < 0; i++) q = into(lifted(q), hand, len);
+  return spare(q) >= 0 ? [...q] : surface(q, top);          // the string's ball is convex: the way to the top stays in it
 }
 
 /**
@@ -46,17 +75,45 @@ export function kite(hand, len, t, want, from = hand) {
   return best;
 }
 
-/** spec: "it flies towards that point, never faster than its own speed". */
-export function fly(pos, target, hand, len, dt) {
-  const d = [target[0] - pos[0], target[1] - pos[1], target[2] - pos[2]];
-  const r = Math.hypot(...d);
-  if (r < 1e-9) return [...pos];
-  const move = Math.min(r, SPEED * dt);
-  return hold([pos[0] + (d[0] / r) * move, pos[1] + (d[1] / r) * move, pos[2] + (d[2] / r) * move], hand, len);
+/** A point of both balls: the nearest to `p`, or the furthest along `p` when it is a direction (`far`). They must meet. */
+function both(p, [a, ra], [b, rb], far = false) {
+  const inA = far ? add(a, p, ra / size(p)) : into(p, a, ra);
+  if (gap(inA, b) <= rb) return inA;
+  const inB = far ? add(b, p, rb / size(p)) : into(p, b, rb);
+  if (gap(inB, a) <= ra) return inB;
+  // on the circle where the two spheres cross
+  const D = gap(a, b), axis = sub(b, a).map((v) => v / D), x = (D * D + ra * ra - rb * rb) / (2 * D);
+  const c = add(a, axis, x), d = far ? p : sub(p, c), side = add(d, axis, -dot(d, axis)), s = size(side);
+  return s > 0 ? add(c, side, Math.sqrt(Math.max(0, ra * ra - x * x)) / s) : c;
 }
 
 /**
- * spec: "the sail ripples: the wind that reaches each part of it lifts that part."
+ * One step of flight towards the target. `was` is where the hand stood before the step.
+ * The string, the step and the floor hold together wherever one point can satisfy all three.
+ * Where none can, they give way in this order, by as little as is needed:
+ *   the floor first: the kite goes as clear of the hill as the string and its speed allow, and climbs back;
+ *   then the step, only when the string is reeled in faster than the kite flies. the string never stretches.
+ */
+export function fly(pos, target, hand, len, dt, was = hand) {
+  const own = SPEED * dt, d = sub(target, pos), r = size(d);
+  const pulled = Math.max(0, gap(pos, hand) - len);         // how far the string drags it, if it does nothing
+  let reach = own + gap(hand, was);
+  if (pulled > reach) reach = pulled + own;
+  const string = [hand, len], step = [pos, reach];
+  let q = both(r > own ? add(pos, d, own / r) : target, string, step);
+  if (spare(q) >= 0 || !reaches(hand, len)) return [...q];
+  q = both(lifted(q), string, step);                        // slide along the floor, not into it
+  if (spare(q) >= 0) return q;
+  let high = q;
+  for (let i = 0; i < 4; i++) {                             // the clearest point it can get to
+    const h = both(uphill(high), string, step, true);
+    if (spare(h) > spare(high)) high = h;
+  }
+  return spare(high) >= 0 ? surface(q, high) : high;
+}
+
+/**
+ * spec: "ripples the cloth by local wind speed".
  * u, v run -1..1 across the sail. Returns how far that part of the sail stands out of its own plane.
  */
 export function ripple(u, v, windSpeed, t) {
@@ -64,7 +121,7 @@ export function ripple(u, v, windSpeed, t) {
   return a * (Math.sin(5.5 * v - 7.5 * t + 2.2 * u) + 0.45 * Math.sin(9 * u + 4 * v - 5 * t)) * (0.35 + 0.65 * (1 - Math.abs(v)));
 }
 
-/** spec: "the kite turns to face the wind, and leans away from the string." */
+/** spec: "`face` into local wind vector, `up` along string vector". */
 export function frame(pos, hand, t) {
   const w = windVec(pos[0], pos[1], pos[2], t);
   const wl = Math.hypot(...w) || 1;

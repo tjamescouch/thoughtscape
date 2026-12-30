@@ -1,4 +1,4 @@
-// The invariants of examples/kite/product.md that do not need sel to check.
+// The invariants of owl/components/kite-selection-world.md that do not need sel to check.
 // check.mjs covers the ones that do: that the browser's maths matches the sel.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -15,7 +15,7 @@ const run = (want, steps = 300, dt = 1 / 60) => {
     const was = h;
     h = hand(22 + 10 * Math.sin(t * 0.4), 14 + 8 * Math.cos(t * 0.3));     // you walk about the hill
     walked.push(Math.hypot(h[0] - was[0], h[1] - was[1], h[2] - was[2]));
-    pos = fly(pos, kite(h, len, t, want, pos), h, len, dt);
+    pos = fly(pos, kite(h, len, t, want, pos), h, len, dt, was);
     seen.push([...pos]);
     clear.push(pos[1] - ground(pos[0], pos[2]));
     const d = Math.hypot(pos[0] - h[0], pos[1] - h[1], pos[2] - h[2]);
@@ -37,6 +37,83 @@ test("the kite flies at no more than its own speed; only the string pulls it fas
     const d = Math.hypot(seen[i][0] - seen[i - 1][0], seen[i][1] - seen[i - 1][1], seen[i][2] - seen[i - 1][2]);
     assert.ok(d <= SPEED * dt + walked[i] + 1e-9, `it moved ${d.toFixed(3)} m in one step while the hand moved ${walked[i].toFixed(3)} m`);
   }
+});
+
+// ---- the string, the floor and the step, together ----
+const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const clearance = (p) => p[1] - ground(p[0], p[2]);
+const dice = (seed) => () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+
+test("every choice is inside the string and clear of the hill", () => {
+  const rnd = dice(3), cases = [[hand(22, 14), 36, 0, 1], [hand(22, 14), 36, 0, -1]];   // the page's own start first
+  for (let i = 0; i < 400; i++) cases.push([hand(rnd() * 100, rnd() * 100), [10.4, 20, 36, 70][i % 4], rnd() * 60, i % 8 < 4 ? 1 : -1]);
+  for (const [h, len, t, want] of cases) {
+    const p = kite(h, len, t, want), at = `hand ${h.map((v) => v.toFixed(1))}, ${len} m of string`;
+    assert.ok(gap(p, h) <= len + 1e-9, `${at}: the string stretched by ${(gap(p, h) - len).toFixed(3)} m`);
+    assert.ok(clearance(p) >= CLEAR - 1e-6, `${at}: it chose a point ${clearance(p).toFixed(2)} m above the hill`);
+  }
+});
+
+test("on a string too short for clear air the kite goes to the end of it, straight above the hand", () => {
+  for (const [x, z] of [[22, 14], [43, 23], [60, 40]]) for (const want of [1, -1]) {
+    const h = hand(x, z), len = 9;
+    let pos = kite(h, 10.4, 0, want);
+    for (let i = 0; i < 180; i++) {
+      const next = fly(pos, kite(h, len, 0, want, pos), h, len, 1 / 60);
+      assert.ok(gap(next, h) <= len + 1e-9);
+      if (i) assert.ok(gap(next, pos) <= SPEED / 60 + 1e-9);
+      pos = next;
+    }
+    assert.ok(gap(pos, [h[0], h[1] + len, h[2]]) < 1e-9, `it settled at ${pos}, not above ${h}`);
+  }
+});
+
+test("standing still, all three limits hold on every step and the kite gets where it is going", () => {
+  const rnd = dice(9), dt = 1 / 60;
+  for (let n = 0; n < 60; n++) {
+    const h = hand(rnd() * 100, rnd() * 100), len = [15, 36, 70][n % 3], t = rnd() * 60, want = n % 2 ? 1 : -1;
+    const goal = kite(h, len, t, want);
+    let pos = kite(h, len, t, -want), i = 0;                    // it was after the other wind
+    for (; i < 60 * 40 && gap(pos, goal) > 1e-3; i++) {
+      const next = fly(pos, goal, h, len, dt);
+      assert.ok(gap(next, h) <= len + 1e-9, "the string stretched");
+      assert.ok(gap(next, pos) <= SPEED * dt + 1e-9, `it moved ${gap(next, pos).toFixed(3)} m in one step`);
+      assert.ok(clearance(next) >= CLEAR - 1e-6, `it came within ${clearance(next).toFixed(2)} m of the hill`);
+      pos = next;
+    }
+    assert.ok(gap(pos, goal) <= 1e-3, `from ${h.map((v) => v.toFixed(1))} on ${len} m it stuck ${gap(pos, goal).toFixed(2)} m short`);
+  }
+});
+
+test("walking and reeling hard, a limit gives way only where all three cannot be met", () => {
+  const rnd = dice(21), dt = 1 / 60;
+  let low = 0, dragged = 0;
+  for (let n = 0; n < 12; n++) {
+    let x = rnd() * 100, z = rnd() * 100, len = 8 + rnd() * 62, h = hand(x, z), dx = 0, dz = 0, dl = 0;
+    let want = 1, pos = kite(h, len, 0, want);
+    for (let i = 0; i < 240; i++) {
+      if (i % 40 === 0) { [dx, dz, dl] = [0, 0, 0].map(() => Math.floor(rnd() * 3) - 1); if (rnd() < 0.3) want = -want; }
+      const to = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      x = to(x + dx * 22 * dt, 0, 100); z = to(z + dz * 22 * dt, 0, 100); len = to(len + dl * 22 * dt, 8, 70);
+      const was = h, before = pos;
+      h = hand(x, z);
+      pos = fly(before, kite(h, len, i * dt, want, before), h, len, dt, was);
+      const allowed = SPEED * dt + gap(h, was), moved = gap(pos, before);
+      assert.ok(gap(pos, h) <= len + 1e-9, "the string stretched");
+      if (moved > allowed + 1e-9) {                            // only where the string left it no choice
+        dragged++;
+        assert.ok(dl < 0 && gap(before, h) - len > allowed, `it moved ${moved.toFixed(3)} m where ${allowed.toFixed(3)} was allowed`);
+      } else if (h[1] + len >= ground(x, z) + CLEAR && clearance(pos) < CLEAR - 1e-6) {
+        low++;                                                 // no point it could have reached is clearer
+        for (let k = 0; k < 400; k++) {
+          const d = [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5], r = allowed * Math.cbrt(rnd()) / Math.hypot(...d);
+          const p = before.map((v, j) => v + d[j] * r);
+          if (gap(p, h) <= len) assert.ok(clearance(p) <= clearance(pos) + 1e-3, `it stayed at ${clearance(pos).toFixed(3)} m with ${clearance(p).toFixed(3)} m in reach`);
+        }
+      }
+    }
+  }
+  assert.ok(low > 0 && dragged > 0, "nothing was put to the test");
 });
 
 test("the same start and the same inputs give the same flight every time", () => {
