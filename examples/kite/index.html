@@ -13,8 +13,14 @@
   #want { position: fixed; right: 16px; top: 52px; background: #1e293b; color: #e2e8f0; border: 1px solid #475569; border-radius: 999px; padding: 8px 18px; font: inherit; cursor: pointer; }
   #want:hover { border-color: #fcd34d; }
   @media (max-width: 720px) { #want { top: auto; bottom: 76px; right: 50%; transform: translateX(50%); white-space: nowrap; } }   /* clear of the sentence */
+  #speed { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); width: max-content; max-width: calc(100vw - 64px); box-sizing: border-box; background: #0f172aee; border: 1px solid #475569; border-radius: 14px; padding: 16px 24px; text-align: center; }
+  #speed strong { display: block; font-size: clamp(1.5rem, 6vw, 3rem); line-height: 1.2; }
+  #speed p { margin: 8px 0 0; font-size: .9rem; color: #cbd5e1; overflow-wrap: anywhere; }
+  #speed.running { top: auto; bottom: 130px; transform: translateX(-50%); padding: 8px 18px; }
+  #speed.running strong { font-size: 1.1rem; }
 </style>
 <div id="says"></div>
+<div id="speed" role="status" hidden></div>
 <button id="want">Look for the calmest wind instead</button>
 <div id="keys"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> walk &nbsp;·&nbsp; <kbd>[</kbd><kbd>]</kbd> string &nbsp;·&nbsp; <kbd>S</kbd> switch &nbsp;·&nbsp; drag to look, wheel to zoom</div>
 <script type="importmap">{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }</script>
@@ -25,6 +31,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { ground, windVec, wmag, cloud, CLOUD_BASE } from "../../engine/field.mjs";
 import { frame, ripple, string } from "./kite.mjs";
 import { start, step, clock, STEP, FIELD as M } from "./flight.mjs";
+import { speedTest, autopilot, wants, words } from "./speed.mjs";
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0xb7c6d4, 0.0021);   // the far land goes into the haze, as it does
@@ -338,10 +345,33 @@ addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; cam
   controls.target.set((h0[0] + pos[0]) / 2, (h0[1] + pos[1]) / 2 + 4, (h0[2] + pos[2]) / 2);
   controls.update();
 }
+// ?speed: a test that runs itself, for reading the result aloud. nothing is stored or sent
+let testing = q.has("speed") ? speedTest() : null, hidden = "", left = 0;
+const board = document.getElementById("speed");
+function report(line, small, running) {
+  board.hidden = false; board.className = running ? "running" : "";
+  board.replaceChildren(Object.assign(document.createElement("strong"), { textContent: line }),
+    ...small.map((s) => Object.assign(document.createElement("p"), { textContent: s })));
+}
+document.addEventListener("visibilitychange", () => {
+  if (testing) { testing.restart(); left = 0; hidden = "The tab was hidden, so the test started again."; }
+});
+function timeFrame(now) {
+  const { left: secs, verdict } = testing.frame(now);
+  if (verdict) {
+    testing = null;
+    const gl = renderer.getContext(), named = gl.getExtension("WEBGL_debug_renderer_info");
+    const { line, small } = words(verdict, `${innerWidth} x ${innerHeight}, drawn at ${renderer.getPixelRatio()}x`, named && gl.getParameter(named.UNMASKED_RENDERER_WEBGL));
+    report(line, small, false);
+  } else if (secs !== left && (left === 0 || secs % 5 === 0)) {
+    left = secs; report(`Testing speed: ${secs} seconds left`, hidden ? [hidden] : [], true);
+  }
+}
 let layer = 0, said = 0;
 for (const l of cloudLayers) paintCloud(l, 0);
 function tick() {
-  step(world, keys);
+  if (testing && world.want !== wants(world.t)) switchWant();
+  step(world, testing ? autopilot(world.t) : keys);
   const { hand, pos } = world;
   stepStreams(STEP, world.t, world.n % 2 === 0);
   // look where the kite is, not at your feet: the sky is the point
@@ -353,6 +383,7 @@ function tick() {
   fadeOrbit(STEP);
 }
 function loop(now) {
+  if (testing) timeFrame(now);
   time.frame(now);
   const { t, hand, pos, len, want, tail } = world, f = shapeSail();
   person.position.set(hand[0], hand[1] - 0.9, hand[2]);
