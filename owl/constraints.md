@@ -26,6 +26,6 @@ mathematical-source, architecture, dependency, and verification rules for though
 ## verification and licensing
 
 - verify deterministic flight bounds, tether and ground-clearance constraints, slope-following wind boundary conditions, and non-negative cloud density via `cd examples/kite && npm test`
-- verify [field parity](components/physical-field-engine.md#invariants) (`< 1e-9` relative error) and [choice quality](components/kite-selection-world.md#invariants) against upstream `sel` via `node engine/check.mjs` and `cd examples/kite && npm run check`, on any machine with `sel` installed, or with `SEL_PYTHON_SRC` naming the `src` folder of a checkout of it
+- verify [field parity](components/physical-field-engine.md#invariants) (`< 1e-9` relative error) and [choice quality](components/kite-selection-world.md#invariants) against upstream `sel` via `node engine/check.mjs` and `cd examples/kite && npm run check`, on any machine with `sel` installed, or with `SEL_PYTHON_SRC` naming a checkout of it
 - run every `*.test.mjs` and every `check*.mjs` in `engine/` and `examples/` on each pull request, found by name
 - license all `.sel` programs, JavaScript modules, example worlds, and specifications under MIT (`LICENSE`)
