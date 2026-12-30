@@ -22,7 +22,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { ground, windVec, wmag, cloud, CLOUD_BASE } from "../../engine/field.mjs";
-import { kite, fly, frame, ripple, hold, CLEAR } from "./kite.mjs";
+import { kite, fly, frame, ripple, hold, pull, CLEAR } from "./kite.mjs";
 
 const M = 100;                                   // the field is M x M metres
 const scene = new THREE.Scene();
@@ -337,12 +337,15 @@ let t = 0, last = performance.now(), layer = 0, said = 0;
 for (const l of cloudLayers) paintCloud(l, 0);
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt;
-  const walk = 22 * dt, was = handPos();
-  if (keys.has("ArrowUp")) handXZ[1] += walk; if (keys.has("ArrowDown")) handXZ[1] -= walk;
-  if (keys.has("ArrowRight")) handXZ[0] += walk; if (keys.has("ArrowLeft")) handXZ[0] -= walk;
-  if (keys.has("]")) len = Math.min(70, len + 22 * dt); if (keys.has("[")) len = Math.max(8, len - 22 * dt);
-  handXZ = [Math.max(0, Math.min(M, handXZ[0])), Math.max(0, Math.min(M, handXZ[1]))];
-  const hand = handPos();
+  const held = (k) => (keys.has(k) ? 22 * dt : 0), was = handPos(), [x0, z0] = handXZ;
+  const x = held("ArrowRight") - held("ArrowLeft"), z = held("ArrowUp") - held("ArrowDown");
+  const walk = (k) => {
+    handXZ = [Math.max(0, Math.min(M, x0 + x * k)), Math.max(0, Math.min(M, z0 + z * k))];
+    return handPos();
+  };
+  const reel = held("]") - held("["), wish = reel ? Math.max(8, Math.min(70, len + reel)) : len;
+  let hand; [hand, len] = pull(pos, len, walk, wish, dt);
+  handXZ = [hand[0], hand[2]];
 
   pos = fly(pos, kite(hand, len, t, want, pos), hand, len, dt, was);
   const f = shapeSail(t);
