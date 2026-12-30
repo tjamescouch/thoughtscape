@@ -37,7 +37,7 @@ export async function openBrowser() {
 
   const profile = mkdtempSync(join(tmpdir(), "thoughtscape-chrome-"));
   const card = process.platform === "darwin" ? ["--use-angle=metal"] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"];
-  const child = spawn(chrome, ["--headless=new", "--no-sandbox", "--no-first-run", "--ignore-gpu-blocklist", "--enable-unsafe-webgpu", ...card,
+  const child = spawn(chrome, ["--headless=new", "--use-mock-keychain", "--password-store=basic", "--no-sandbox", "--no-first-run", "--ignore-gpu-blocklist", "--enable-unsafe-webgpu", ...card,
     "--remote-debugging-port=0", `--user-data-dir=${profile}`], { stdio: ["ignore", "ignore", "pipe"] });
   const address = await new Promise((resolve, reject) => {
     let log = "";
