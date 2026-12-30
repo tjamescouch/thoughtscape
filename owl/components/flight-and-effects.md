@@ -44,7 +44,7 @@ depends on:
 - in steady wind a falling piece ends up moving level at the speed of the wind, and every piece falls under `9.81 m/s²` [not-implemented: planned]
 - `aimShell` misses by no more than `1 cm` beyond `sel`'s own best miss, on every shot of the stated test set, both taken before any rounding [not-implemented: planned]
 - `bestGlide` picks the bank and airspeed that, held for the next `4 s`, end with the most energy height `h + v² / (2g)`, `v` being airspeed, while staying at least `15 m` above the ground all the way. bank is within `45` degrees and airspeed within the glider's own limits. if nothing stays that clear, it picks what stays clearest [not-implemented: planned]
-- on every test case, the change in energy height it wins over those `4 s` is within `1%`, or `1 cm` if that is more, of the best found by trying `201 x 201` evenly spaced choices with the same step [not-implemented: planned]
+- on every test case, the change in energy height it wins over those `4 s` is within `1%`, or `1 cm` if that is more, of the best found by trying `201 x 201` evenly spaced choices with the same step; where nothing stays `15 m` clear, the clearance is compared instead, within `1 cm` [not-implemented: planned]
 - `bestGlide` takes at most `2 ms` on the author's machine [not-implemented: planned]
 - in still air a glider loses exactly its `sinkRate`, and it gains height only where the air rises faster than that [not-implemented: planned]
 - a glider's total energy grows only by work the wind does on it [not-implemented: planned]

@@ -24,7 +24,7 @@ that line is the author's requirement. the agents that wrote this read it so: th
 ## interfaces
 
 exposes:
-- `engine/sel/tunnel.sel`: how the air in one cell moves and meets the ball, with its shader text made by `engine/tools/compile_sel.py` [not-implemented: not yet shown that `sel` can say this and `sel2metal` can lower it. if it cannot, this line says so and names what was written by hand]
+- `engine/sel/tunnel.sel`: how the air in one cell moves and meets the ball, with its shader text made by `engine/tools/compile_sel.py` [not-implemented: not yet shown that `sel` can say this and `sel2metal` can lower it. if it cannot, the author is asked before any of it is written by hand]
 - `engine/tunnel-gpu.mjs`: `makeTunnel(device, { cells, reynolds, spin, dimples })` with `drag()`, `lift()` and `shedding()` as plain ratios, and `smoke` to draw. it is a world part. its hand-written code only moves data between cells and calls the generated text [not-implemented: planned]
 - `examples/wind-tunnel/`: the ball, the smoke, and the few words the invariants below require [not-implemented: planned]
 

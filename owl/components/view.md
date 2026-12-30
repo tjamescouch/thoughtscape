@@ -21,7 +21,7 @@ how a world is looked at: cameras, binoculars, vr, building surfaces, and a gove
 ## interfaces
 
 exposes:
-- `engine/view.mjs`: `makeCameras(stage, { ground, water, wind, random })` with `mode(name, target)`, and `sight(t)`, which gives a sight for what is in the middle of the view, or null when that is sky [not-implemented: planned]
+- `engine/view.mjs`: `makeCameras(stage, { ground, water, wind, random, shake })` with `mode(name, target)`, and `sight(t)`, which gives a sight for what is in the middle of the view, or null when that is sky. `shake(out)` is optional and is the effects' `shakeOffset`; it is added only while drawing [not-implemented: planned]
 - `engine/governor.mjs`: `makeGovernor(world, names)` with `frame(milliseconds)` and `stats()`. `names` lists parts, first to go first. it uses only `world.setDrawn`, and never `world.set` [not-implemented: planned]
 - `engine/xr.mjs`: `makeVr(stage, cameras)` with `supported()`, `enter()`, `leave()` [not-implemented: planned]
 - `engine/materials.mjs` and `engine/sel/materials.sel`: `buildingSurface(stage, kind, seed)` [not-implemented: planned]
