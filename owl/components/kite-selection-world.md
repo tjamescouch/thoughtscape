@@ -8,7 +8,7 @@ the question it exists to answer: can changing one english word change the maths
 
 - player hand state: ground-clamped `3`D position `[hx, ground(hx, hz) + 1.7, hz]` walked across the hill and string length `len`, `36 m` at the start and `8..70 m` in play
 - kite state: `3`D air position `pos`, sail orientation frame (`face` into local wind vector, `up` along string vector), `225`-vertex wind-pressured cloth ripple mesh, and scalar preference `want` (`+1` for strongest wind, `-1` for calmest wind)
-- `3`D visual world state: `260 x 260` height-mapped turf hill mesh, wind-advected `3`D air streamers, wind-leaning grass blades, moving cloud deck at nine heights, every `9 m` from `74 m` to `146 m`, string sagging under its own weight [partial: drawn as half a sine wave, deepest at `3.5%` of the string's length however taut it is, not as a catenary], orbit camera with yellow azimuth and blue elevation drag-arc guides, and plain-English status HUD
+- `3`D visual world state: `260 x 260` height-mapped turf hill mesh, wind-advected `3`D air streamers, wind-leaning grass blades, moving cloud deck at nine heights, every `9 m` from `74 m` to `146 m`, string hanging under its own weight as a catenary `len` long, straight when taut, and lying on the grass where it would hang lower, orbit camera with yellow azimuth and blue elevation drag-arc guides, and plain-English status HUD
 
 ## capabilities
 
@@ -22,9 +22,10 @@ the question it exists to answer: can changing one english word change the maths
 
 exposes:
 - `examples/kite/kite.sel` - two-line constrained `@` objective over [physical-field-engine](physical-field-engine.md)
-- `examples/kite/kite.mjs` - pure ES module exporting `SPEED`, `CLEAR`, `hold`, `kite`, `fly`, `ripple`, and `frame`
+- `examples/kite/kite.mjs` - pure ES module exporting `SPEED`, `CLEAR`, `hold`, `kite`, `fly`, `ripple`, `frame`, and `string`
+- `examples/kite/flight.mjs` - pure ES module exporting `STEP`, `FIELD`, `start`, `step`, and `clock`: the page's world and the fixed step that moves it
 - `examples/kite/index.html` - zero-build Three.js browser page playable via any static HTTP server (`cd examples/kite && npm start`)
-- `examples/kite/test/kite.test.mjs` and `examples/kite/check.mjs` - invariant unit suite and `sel` L-BFGS parity checker
+- `examples/kite/test/` and `examples/kite/check.mjs` - invariant unit suite and `sel` L-BFGS parity checker
 
 depends on:
 - [physical-field-engine](physical-field-engine.md) (`engine/field.mjs` and `engine/sel/field.sel`)
@@ -39,4 +40,4 @@ depends on:
 - the hill drawn is the engine's height map; the land past the field, the haze, the turf's grain and the sky are only drawing
 - flipping `want` from `+1` (`strongest`) to `-1` (`calmest`) moves the kite by `> 10 m` into calmer air (`> 1 m/s` lower wind speed)
 - the browser's constrained `@` search finds wind at least as good (within `1e-3 m/s`) as `sel run ... via lbfgs seeds 0..9` on all five configurations of `check.mjs`, both answers within the string and clear of the ground to `1e-6 m`
-- the page holds `60` frames a second on a laptop [unclear: which laptop? choosing the kite's point takes about `1.5 ms` of the `16.7`, and nobody has measured a whole frame]
+- the page holds `60` frames a second on a laptop [unclear: which laptop? choosing the kite's point takes about `1.5 ms` of the `16.7` and is done twice a frame, and nobody has measured a whole frame]
