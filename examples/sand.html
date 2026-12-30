@@ -1,0 +1,16 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>x</title><link rel="icon" href="data:,"><style>html,body{margin:0;height:100%;overflow:hidden}canvas{display:block;width:100%;height:100%}</style><canvas tabindex=0></canvas>
+<script type="importmap">{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }</script>
+<script type="module">
+import * as THREE from "three";
+const M = {}; for (const m of ["biomes","stage","gpu","world","terrain","ground-edit","terrain-draw","water","water-flow","water-gpu","water-draw"]) Object.assign(M, await import("/engine/"+m+".mjs"));
+const stage = M.createStage(document.querySelector("canvas")), colours = M.biome("beach"), gpu = M.createGpu(stage.gl);
+stage.scene.background = new THREE.Color().setRGB(...colours.fog, THREE.SRGBColorSpace);
+const ground = M.makeEditableGround({ size: 24, cells: 96, heights: Float64Array.from({ length: 9216 }, (_, k) => 0.13 * ((k % 96 + 0.5) / 4 - 12) + 0.4 * Math.exp(-(((k % 96) / 4 - 9.5) ** 2 + (Math.floor(k / 96) / 4 - 12) ** 2) / 5)) }), world = M.createWorld({ seed: 1, ground });
+const water = world.add("flow", M.makeFlow({ size: 24, cells: 96, ground })); water.setEdgeLevel("-x", 0.1);
+const picture = world.add("flow picture", M.makeFlowPicture(gpu, water, { cells: 256 }), { visual: true });
+world.add("terrain", M.makeTerrainView(stage, ground, { biome: colours, water }));
+world.add("view", M.makeWaterView(stage, water, { bed: M.seaBed(ground, { size: 24, cells: 96 }), picture, biome: colours }), { visual: true });
+stage.camera.position.set(9.5, 5, 7); stage.controls.target.set(-3, 0, -1); stage.controls.update();
+stage.frame((s) => { const a = performance.now(); world.advance(s); world.draw({ camera: stage.camera }); (window.ms ??= []).push(performance.now() - a); });
+Object.assign(window, { stage, world, ground, water, M, THREE, picture });
+</script></html>
