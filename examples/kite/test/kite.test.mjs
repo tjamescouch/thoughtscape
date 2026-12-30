@@ -116,6 +116,24 @@ test("walking and reeling hard, a limit gives way only where all three cannot be
   assert.ok(low > 0 && dragged > 0, "nothing was put to the test");
 });
 
+test("however the hand is pulled about, the kite is never under the ground", () => {
+  const rnd = dice(77);
+  let rescued = 0;
+  for (let i = 0; i < 4000; i++) {                             // steps far harder than walking: the hand flung up to 40 m
+    const was = hand(rnd() * 100, rnd() * 100), len = 8 + rnd() * 62, dt = 1 / 60;
+    const h = hand(...[was[0], was[2]].map((v) => Math.max(0, Math.min(100, v + (rnd() - 0.5) * 56))));
+    const pos = hold(was.map((v) => v + (rnd() - 0.5) * 2 * len), was, len), goal = hold(pos, h, len);
+    const next = fly(pos, goal, h, len, dt, was);
+    assert.ok(clearance(next) >= 0, `it was ${(-clearance(next)).toFixed(2)} m under the ground`);
+    assert.ok(gap(next, h) <= len + 1e-9, "the string stretched");
+    if (gap(next, pos) > SPEED * dt + gap(h, was) + 1e-9) {     // the hand's own pull is always enough to follow it
+      rescued++;
+      assert.ok(clearance(next) < 1e-3, "it broke the step limit away from the ground");
+    }
+  }
+  assert.ok(rescued > 0, "the ground was never put to the test");
+});
+
 test("the same start and the same inputs give the same flight every time", () => {
   assert.deepEqual(run(1).seen, run(1).seen);
 });
