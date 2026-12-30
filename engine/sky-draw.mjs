@@ -44,7 +44,8 @@ uniform vec3 horizon, top, glow, tint, sun, moon, sunColour; uniform float day, 
 ${NOISE}
 void main() {
   vec3 d = normalize(way);
-  float e = max(d.y, 0.0), mu = max(dot(d, sun), 0.0);
+  // level at the horizon, or a line would show there
+  float e = 0.5 * (d.y + sqrt(d.y * d.y + 0.0009)), mu = max(dot(d, sun), 0.0);
   vec3 col = mix(horizon, top, 1.0 - exp(-e * 3.4)) + horizon * 0.22 * exp(-e * 16.0);
   float low = 1.0 - smoothstep(0.05, 0.55, sun.y);
   vec3 scatter = mix(glow, vec3(1.0, 0.42, 0.14), 0.75 * warm);
@@ -146,9 +147,10 @@ export function makeSky(stage, { biome, hour, dayLength } = {}) {
     horizon: colour(), top: colour(), glow: colour(), tint: colour(), sun: vector(), moon: vector(), sunColour: colour(), light: vector(), lit: number(1),
     day: number(1), warm: number(), night: number(), aurora: number(), time: number(), snow: number(more.snow), mist: vector(), ridge: vector(), peak: vector(),
   };
-  display(biome.fog, u.horizon.value); display(biome.sky, u.top.value); display(more.glow.map((c) => c ** 0.86), u.glow.value);
+  const horizon = display(biome.fog), top = display(biome.sky);
+  display(more.glow.map((c) => c ** 0.86), u.glow.value);
   const raw = biome.fog.map((c) => c ** (1 / 0.86));         // hair trigger's skyHorizon
-  const mist = new THREE.Vector3(...biome.fog), ridge = new THREE.Vector3(...biome.sea.map((c, i) => mix(c, raw[i] * 0.4, 0.45)));
+  const ridge = new THREE.Vector3(...biome.sea.map((c, i) => mix(c, raw[i] * 0.4, 0.45)));
   const peak = new THREE.Vector3(...raw.map((c, i) => clamp(mix(c, more.glow[i], 0.48) + 0.16)));
   const skyColour = display(raw.map((c) => 0.45 + 0.75 * c)), cool = new THREE.Color(0.55, 0.66, 1), sunrise = new THREE.Color(1, 0.55, 0.32), noon = new THREE.Color(1, 0.96, 0.90);
   const fog = new THREE.FogExp2(0, more.haze * 1.35), back = new THREE.Color(), glowing = new THREE.Color(), moonLight = new THREE.DirectionalLight(new THREE.Color(0.58, 0.70, 1), 0);
@@ -226,7 +228,13 @@ export function makeSky(stage, { biome, hour, dayLength } = {}) {
     u.day.value = bright; u.warm.value = warm; u.night.value = night; u.time.value = t;
     u.aurora.value = on.aurora && more.aurora ? 1 : 0;
     u.tint.value.setRGB(...tint.map((c) => c ** 2.2));
-    for (const [name, base] of [["mist", mist], ["ridge", ridge], ["peak", peak]]) u[name].value.set(base.x * tint[0], base.y * tint[1], base.z * tint[2]);
+    // colours are paler at night, or a blue sky would be a strong royal blue
+    const pale = 0.45 * night;
+    for (const [name, base] of [["horizon", horizon], ["top", top]]) { const grey = 0.2126 * base.r + 0.7152 * base.g + 0.0722 * base.b; u[name].value.setRGB(mix(base.r, grey, pale), mix(base.g, grey, pale), mix(base.b, grey, pale)); }
+    for (const [name, base] of [["ridge", ridge], ["peak", peak]]) {
+      const grey = 0.2126 * base.x + 0.7152 * base.y + 0.0722 * base.z;
+      u[name].value.set(mix(base.x, grey, pale) * tint[0], mix(base.y, grey, pale) * tint[1], mix(base.z, grey, pale) * tint[2]);
+    }
 
     sunLight.color.lerpColors(sunrise, noon, smooth(0.02, 0.45, sine));
     sunLight.intensity = SUN * bright * smooth(0, 0.08, sine);                     // none of it from below the horizon
@@ -245,6 +253,7 @@ export function makeSky(stage, { biome, hour, dayLength } = {}) {
     back.r += 0.004 * night; back.g += 0.007 * night; back.b += 0.018 * night;
     // the far sea and land go over into the sky just above them, which is a little brighter than the horizon's own colour
     fog.color.copy(u.horizon.value).multiplyScalar(1.22).add(glowing.setRGB(0.17 * warm, 0.065 * warm, 0.02 * warm)).multiply(u.tint.value);
+    u.mist.value.set(...fog.color.toArray().map((c) => c ** (1 / 2.2)));        // and so do the feet of the mountains
     if (stage.renderer.toneMapping === THREE.ACESFilmicToneMapping) filmed(fog.color, stage.renderer.toneMappingExposure);
     scene.background = back;
     scene.fog = on.haze ? fog : null;

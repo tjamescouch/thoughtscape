@@ -8,14 +8,14 @@ const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 
 // ---- grass ----
 const GROUPS = 24;                                           // each step asks the wind of one group of tufts in turn
-const TALL = 0.62;
+const TALL = 0.85;
 const LAP = 2 * Math.PI * 600;                               // the card is told the time within a lap of this many seconds: it counts in 32 bits
 
 /** Seven thin blades that lean outwards from one root, of unequal height, rooted 28 cm down so that no slope shows their feet. */
 function tuft() {
   const place = [], BLADES = 7;
   for (let b = 0; b < BLADES; b++) {
-    const a = b * 2.4, c = Math.cos(a), s = Math.sin(a), out = 0.10 + 0.05 * (b % 3), tall = TALL * (1 - 0.13 * (b % 4)), wide = 0.055;
+    const a = b * 2.4, c = Math.cos(a), s = Math.sin(a), out = 0.10 + 0.05 * (b % 3), tall = TALL * (1 - 0.13 * (b % 4)), wide = 0.085;
     const at = (r, y, side) => [c * r - s * side, y, s * r + c * side];   // r out from the root, side across the blade
     const l = at(out, -0.28, -wide), r = at(out, -0.28, wide), ml = at(out * 1.9, 0.5 * tall, -0.75 * wide), mr = at(out * 1.9, 0.5 * tall, 0.75 * wide);
     place.push(...l, ...r, ...mr, ...l, ...mr, ...ml, ...ml, ...mr, ...at(out * 3.6, tall, 0));
