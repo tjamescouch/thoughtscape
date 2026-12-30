@@ -180,6 +180,17 @@ describe("effects, drawn", { skip: noChrome }, () => {
     assert.deepEqual(p.problems, []);
   });
 
+  test("a trail gives the card only the pieces it has", async (t) => {
+    const p = await page(t);
+    const seen = await p.run(() => {
+      const fly = [-9, 5, 0], drawn = () => { show(); return stage.renderer.info.render.triangles - 2; };     // the plain is two
+      effects.trail(fly, 5);
+      for (let i = 0; i < 30; i++) { fly[0] += 0.5; go(1 / 60); }
+      return drawn();
+    });
+    assert.ok(seen > 40 && seen <= 2 * 32, `${seen} triangles for half a second of trail`);
+  });
+
   test("the newest six craters smoke, for 40 s, and all of them stay to be seen", async (t) => {
     const p = await page(t);
     const seen = await p.run(() => {

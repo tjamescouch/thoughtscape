@@ -491,19 +491,19 @@ export function makeEffects(stage, { wind, ground, random, calm = false }) {
       const age = t - b.born, seen = b.bright * s.ease(age / 0.08) * (1 - s.ease((age - b.seconds) / 0.4));
       if (age > 0 && seen > 0) put(b.from, b.to, 0.09, 0.09, [0.9, 1.1, 0.8, 1], seen, seen);
     }
-    let trails = false;
+    let pieces = 0;                                          // up to the last one there is, and none beyond: each costs the card, seen or not
     if (on.trail) for (const one of lasting) {
       if (one.name !== "trail") continue;
-      trails = true;
+      pieces = Math.max(pieces, one.rows.length && one.slot * POINTS + one.rows.length);
       if (one.ended < Infinity) continue;
       put(one.last, one.now.map((v, k) => mix(one.was[k], v, blend)), 0.22, 0.22, [0.8, 0.8, 0.8, 0.55], 0.9, 0.2);
     }
     made.lineMesh.visible = n > 0;
     made.l.g.instanceCount = n;
     if (n) sent(made.l.a, n);
-    made.trailMesh.visible = trails;
-    made.t.g.instanceCount = trails ? TRAILS * POINTS : 0;
-    if (trails && made.trailTo >= 0) {
+    made.trailMesh.visible = pieces > 0;
+    made.t.g.instanceCount = pieces;
+    if (pieces && made.trailTo >= 0) {
       for (const a of Object.values(made.t.a)) { a.clearUpdateRanges(); a.addUpdateRange(4 * made.trailFrom, 4 * (made.trailTo - made.trailFrom + 1)); a.needsUpdate = true; }
       made.trailFrom = Infinity; made.trailTo = -1;
     }
