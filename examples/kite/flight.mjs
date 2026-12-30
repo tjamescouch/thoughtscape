@@ -7,6 +7,7 @@ export const STEP = 1 / 120;      // seconds. spec: "advance everything that mov
 export const FIELD = 100;         // the field is this many metres on a side
 const WALK = 22, REEL = 22;       // spec: "22 m/s along each axis", "22 m/s"
 const TAIL = 16;
+const PATIENCE = 0.3;             // spec: "after `0.3 s` of that"
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const handAt = (x, z) => [x, ground(x, z) + 1.7, z];
@@ -14,7 +15,7 @@ const handAt = (x, z) => [x, ground(x, z) + 1.7, z];
 /** The world at t = 0. The kite starts where it belongs, not mid-flight. */
 export function start({ len = 36, want = 1 } = {}) {
   const hand = handAt(22, 14), pos = kite(hand, len, 0, want);
-  return { n: 0, t: 0, hand, len, want, pos, tail: Array.from({ length: TAIL }, () => [...pos]) };
+  return { n: 0, t: 0, hand, len, want, pos, stopped: 0, tail: Array.from({ length: TAIL }, () => [...pos]) };
 }
 
 /** One step. `keys` are the keys held down for all of it. */
@@ -23,11 +24,15 @@ export function step(w, keys) {
   w.n++; w.t = w.n * STEP;
   const x = (held("ArrowRight") - held("ArrowLeft")) * WALK * STEP, z = (held("ArrowUp") - held("ArrowDown")) * WALK * STEP;
   const walk = (k) => handAt(clamp(was[0] + x * k, 0, FIELD), clamp(was[2] + z * k, 0, FIELD));
-  const reel = held("]") - held("[");
-  [w.hand, w.len] = pull(w.pos, w.len, walk, reel ? clamp(w.len + reel * REEL * STEP, 8, 70) : w.len, STEP);
+  const reel = held("]") - held("["), len = w.len, asked = reel ? clamp(len + reel * REEL * STEP, 8, 70) : len;
+  [w.hand, w.len] = pull(w.pos, len, walk, asked, STEP);
+  w.stopped = asked !== len && w.len === len ? w.stopped + 1 : 0;       // steps in a row the string was asked to move and could not
   w.pos = fly(w.pos, kite(w.hand, w.len, w.t, w.want, w.pos), w.hand, w.len, STEP, was);
   if (w.n % 2 === 0) { w.tail.unshift([...w.pos]); w.tail.pop(); }     // the tail is where the kite was, 60 times a second
 }
+
+/** Whether to say that the string is waiting for the kite: not for a stop too short to notice. */
+export const waitsForKite = (w) => w.stopped * STEP > PATIENCE;
 
 /**
  * Turns a display's frames into whole steps. What the player does is stamped with its own time and takes
