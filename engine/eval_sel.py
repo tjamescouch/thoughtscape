@@ -10,15 +10,16 @@ sys.path.pop(0)                    # this folder: its own sel/ would be taken fo
 
 if os.environ.get("SEL_PYTHON_SRC"):
     src = pathlib.Path(os.environ["SEL_PYTHON_SRC"]).expanduser()
-    if not (src / "sel" / "__init__.py").is_file():
-        sys.exit(f"SEL_PYTHON_SRC is {src}, which is not the src folder of sel: it holds no sel/__init__.py.")
-    sys.path.insert(0, str(src))
+    sys.path.insert(0, str(src / "src" if (src / "src" / "sel").is_dir() else src))
 try:
     import sel  # noqa: E402
 except ModuleNotFoundError as err:
     if err.name != "sel":
         raise
-    sys.exit("sel is not installed. Run: pip install selection-calculus, or set SEL_PYTHON_SRC to the src folder of a checkout.")
+    sys.exit("sel is not installed. Run: pip install selection-calculus, or set SEL_PYTHON_SRC to a checkout of it.")
+
+if os.environ.get("SEL_PYTHON_SRC") and src.resolve() not in pathlib.Path(str(sel.__file__)).resolve().parents:
+    sys.exit(f"SEL_PYTHON_SRC is {src}, and there is no sel in it.")      # never quietly use another one
 
 if sys.argv[1] == "--solve":
     w = sel.load(pathlib.Path(sys.argv[3])).run(sys.argv[2])
