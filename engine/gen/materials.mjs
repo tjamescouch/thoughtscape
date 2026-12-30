@@ -1,5 +1,5 @@
 // Written by engine/tools/compile_sel.py. Do not edit: change sel/materials.sel and run it again.
-// sha256 of sel/materials.sel: 3ec35c8a3d5d095316d829ad78b1db969c82da7b58f5de0fcbe4478cf0868853
+// sha256 of sel/materials.sel: 38239c4003ad35f366d3d98674258c7eb3d3f5ef5ff2df348fb889cf93c69dcf
 // sel 1.3.0, sel2metal 0.2.0
 
 export function spot(a, b, sa, sb) {
@@ -2683,7 +2683,8 @@ export function plate_rivets(u, v) {
   const $36 = $35 + $28;
   const $37 = Math.exp($36);
   const $38 = $31 + $37;
-  return $38;
+  const $39 = $38 + 1e-30;
+  return $39;
 }
 
 export function plate_height(u, v, phase) {
@@ -2841,9 +2842,10 @@ export function plate_height(u, v, phase) {
   const $151 = $150 + $143;
   const $152 = Math.exp($151);
   const $153 = $146 + $152;
-  const $154 = 0.45 * $153;
-  const $155 = $116 + $154;
-  return $155;
+  const $154 = $153 + 1e-30;
+  const $155 = 0.45 * $154;
+  const $156 = $116 + $155;
+  return $156;
 }
 
 export function plate_du(u, v, phase) {
@@ -3503,9 +3505,10 @@ export function plate_tone(u, v, phase) {
   const $159 = $158 + $151;
   const $160 = Math.exp($159);
   const $161 = $154 + $160;
-  const $162 = 0.12 * $161;
-  const $163 = $124 + $162;
-  return $163;
+  const $162 = $161 + 1e-30;
+  const $163 = 0.12 * $162;
+  const $164 = $124 + $163;
+  return $164;
 }
 
 export function glass_frame(u, v) {

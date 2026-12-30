@@ -1,5 +1,5 @@
 // Written by engine/tools/compile_sel.py. Do not edit: change sel/materials.sel and run it again.
-// sha256 of sel/materials.sel: 3ec35c8a3d5d095316d829ad78b1db969c82da7b58f5de0fcbe4478cf0868853
+// sha256 of sel/materials.sel: 38239c4003ad35f366d3d98674258c7eb3d3f5ef5ff2df348fb889cf93c69dcf
 // sel 1.3.0, sel2metal 0.2.0
 
 export const glsl = {
@@ -2685,7 +2685,8 @@ plate_rivets: `float materials_plate_rivets(float a_u, float a_v) {
   float s36 = s35 + s28;
   float s37 = exp(s36);
   float s38 = s31 + s37;
-  return s38;
+  float s39 = s38 + 1e-30;
+  return s39;
 }`,
 
 plate_height: `float materials_plate_height(float a_u, float a_v, float a_phase) {
@@ -2843,9 +2844,10 @@ plate_height: `float materials_plate_height(float a_u, float a_v, float a_phase)
   float s151 = s150 + s143;
   float s152 = exp(s151);
   float s153 = s146 + s152;
-  float s154 = 0.45 * s153;
-  float s155 = s116 + s154;
-  return s155;
+  float s154 = s153 + 1e-30;
+  float s155 = 0.45 * s154;
+  float s156 = s116 + s155;
+  return s156;
 }`,
 
 plate_du: `float materials_plate_du(float a_u, float a_v, float a_phase) {
@@ -3505,9 +3507,10 @@ plate_tone: `float materials_plate_tone(float a_u, float a_v, float a_phase) {
   float s159 = s158 + s151;
   float s160 = exp(s159);
   float s161 = s154 + s160;
-  float s162 = 0.12 * s161;
-  float s163 = s124 + s162;
-  return s163;
+  float s162 = s161 + 1e-30;
+  float s163 = 0.12 * s162;
+  float s164 = s124 + s163;
+  return s164;
 }`,
 
 glass_frame: `float materials_glass_frame(float a_u, float a_v) {

@@ -10,7 +10,8 @@
 -- compile: range sharp 0.5 20
 -- compile: range s -2 2
 
--- StrataWeave's building surfaces, section 9 of its files/sel/world_fabric.sel, by the same author, MIT: unchanged.
+-- StrataWeave's building surfaces, section 9 of its files/sel/world_fabric.sel, by the same author, MIT: unchanged but for
+-- one term in plate_rivets.
 -- u runs along a wall and v up it, from 0 to 2 pi over one tile. Every frequency in them is a whole number, so a tile
 -- meets itself without a seam. A height's slopes are its own derivatives. A tone is 0 where it is dark and 1 where light.
 
@@ -101,10 +102,12 @@ corrugated_rust(u, v, phase) =
 
 -- riveted steel plate: 4 x 2 plates per tile, rows of rivets either side of each seam
 plate_seams(u, v) = 1.0 - (1.0 - seam(4.0 * u, 400.0)) * (1.0 - seam(2.0 * v, 1100.0))
--- rivets sit just inside each seam, 16 to a tile along each direction
+-- rivets sit just inside each seam, 16 to a tile along each direction. The last term, added here, keeps the sum above
+-- 1.2e-38, below which a graphics card counts 0
 plate_rivets(u, v) =
   spot(16.0 * u + 3.14159265, 2.0 * v - 0.09, 3.2, 200.0) + spot(16.0 * u + 3.14159265, 2.0 * v + 0.09, 3.2, 200.0)
   + spot(4.0 * u - 0.09, 16.0 * v + 3.14159265, 50.0, 3.2) + spot(4.0 * u + 0.09, 16.0 * v + 3.14159265, 50.0, 3.2)
+  + 1e-30
 
 plate_height(u, v, phase) =
   0.03 * concrete_mottle(u, v, phase) + 0.015 * concrete_grit(u, v, phase)
