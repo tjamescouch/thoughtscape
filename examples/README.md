@@ -32,6 +32,15 @@ ground, underneath the kite included.
 sail's own plane by how hard the wind hits it there, and thin enough for the sun to come through it.
 Nothing stops the view going here.
 
+## island-terrain — ground you can change
+
+What it shows: **the ground you see is the ground you walk on.** One seeded island is drawn at once
+from a coarse mesh and sharpens while you watch. Every few seconds a crater lands in it, and the
+height, the slope and the picture change together. The sea is a flat stand-in, there only to give
+the island a shore.
+
+[Its spec](../owl/components/terrain.md) · [run it](#running-one)
+
 ## running one
 
 ```bash
@@ -41,7 +50,11 @@ cd examples/kite && npm start
 Then open http://localhost:5393/examples/kite/. Walk with the arrow keys, change the string with
 `[` and `]`, drag to look around, and press `S` to switch what the kite wants.
 
-To see whether your machine draws it smoothly, open http://localhost:5393/examples/kite/?speed and
+The same server has the island at http://localhost:5393/examples/island-terrain/. Drag to look around
+and fly with `WASD` or the arrow keys. Add `?biome=` and one of `beach`, `desert`, `jungle`,
+`volcanic`, `arctic` or `martian`, or `?seed=` and a number for another island.
+
+To see whether your machine draws the kite smoothly, open http://localhost:5393/examples/kite/?speed and
 wait about 25 seconds.
 
 - `npm test` — the invariants of its spec.
