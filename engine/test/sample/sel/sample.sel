@@ -1,0 +1,17 @@
+-- A small .sel that exercises engine/tools/compile_sel.py: a hill, its slopes, a gust over it and a choice.
+-- compile: wgsl
+-- compile: skip corner
+
+tall = 60
+wide = 1800
+third = 1.0 / 3.0
+exact = 0.123456789012345            -- more digits than sel2metal prints
+
+hill(x, z) = tall * exp(-((x - 40)^2 + (z - 30)^2) / wide)
+hill_gx(x, z) = '[x] hill(x, z)
+hill_gz(x, z) = '[z] hill(x, z)
+gust(x, z, t) = select(x < 10, 7.5 + 2.5 * sin(0.11 * t + exact), max(0, tanh(z / 50))) + third * mod(x - t, 7) + 0.01 * abs(z)^1.5
+speed(u, w) = sqrt(u^2 + w^2 + 1e-9)
+corner(x, z) = [hill(x, z), gust(x, z, 0)]
+
+best = @[p: [2]] (p[0] - 3)^2 + (p[1] + 1)^2
