@@ -14,11 +14,20 @@ test("smooth is at least 58 frames a second with at most 1% over 33 ms", () => {
   assert.equal(judge(mixed(11)).smooth, false, "fast on the whole, but more than 1% were late");
 });
 
+test("one freeze of more than 250 ms is not smooth, however fast the rest", () => {
+  const froze = (ms) => judge([...frames(60), ms]);
+  assert.equal(froze(250).smooth, true);
+  assert.equal(froze(251).smooth, false);
+  assert.match(words(froze(567), "", "").line, /^Not smooth: \d+ frames a second$/);
+  assert.ok(froze(567).fps >= 58, "it was the rate that failed it, not the freeze");
+});
+
 test("the result reads as one plain line, and names a 30 a second limit only when it looks like one", () => {
   assert.equal(words(judge(frames(60)), "", "").line, "Smooth: 60 frames a second");
   assert.equal(words(judge(frames(41)), "", "").line, "Not smooth: 41 frames a second");
   const says30 = (gaps) => /low-power/.test(words(judge(gaps), "", "").small.join(" "));
   assert.equal(says30(frames(30)), true);
+  assert.match(words(judge(frames(30)), "", "").small.join(" "), /or the page is too slow for this machine/);
   assert.equal(says30(frames(41)), false);
   assert.equal(says30(Array.from({ length: 600 }, (_, i) => (i % 2 ? 16.7 : 50))), false, "30 on average, but struggling");
   assert.match(words(judge(frames(60)), "1280 x 800", "Some GPU").small.at(-1), /1280 x 800.*Some GPU/);

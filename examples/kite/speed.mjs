@@ -1,7 +1,7 @@
 // The page's speed test, opened with ?speed. It times frames and says how it went; it stores and sends nothing.
 // What "smooth" means is in owl/components/kite-selection-world.md.
 export const WARM = 3, RUN = 20;              // seconds
-const ENOUGH = 58, LATE = 33, FEW = 0.01;     // frames a second, milliseconds, share of frames
+const ENOUGH = 58, LATE = 33, FEW = 0.01, FROZEN = 250;     // frames a second, milliseconds, share of frames, milliseconds
 
 /** The keys the test holds down, `t` seconds into the flight: a walk round a square, reeling as it goes. */
 export function autopilot(t) {
@@ -16,10 +16,10 @@ export const wants = (t) => (Math.floor(t / 5) % 2 ? -1 : 1);
 
 /** What a run of frames amounts to. `gaps` are the milliseconds from each frame to the next. */
 export function judge(gaps) {
-  const total = gaps.reduce((a, b) => a + b, 0), fps = Math.round(gaps.length / total * 1000);
+  const total = gaps.reduce((a, b) => a + b, 0), fps = Math.round(gaps.length / total * 1000), slowest = Math.max(...gaps);
   const late = gaps.filter((g) => g > LATE).length / gaps.length;
   return {
-    smooth: fps >= ENOUGH && late <= FEW, fps, late, slowest: Math.max(...gaps),
+    smooth: fps >= ENOUGH && late <= FEW && slowest <= FROZEN, fps, late, slowest,
     held30: gaps.filter((g) => g > 31 && g < 36).length >= 0.9 * gaps.length,   // steady, not struggling
   };
 }
@@ -27,7 +27,7 @@ export function judge(gaps) {
 /** The result in words: one line to read aloud, and the small print. */
 export function words({ smooth, fps, late, slowest, held30 }, size, graphics) {
   const small = [`${(late * 100).toFixed(1)}% of frames were late (over ${LATE} ms). The slowest took ${slowest.toFixed(0)} ms.`];
-  if (held30) small.push("Frames came at a steady 30 a second, so the screen or a low-power mode may be limiting the page.");
+  if (held30) small.push("Frames came at a steady 30 a second, so the screen or a low-power mode may be limiting the page, or the page is too slow for this machine.");
   small.push(`Window ${size}.${graphics ? ` Graphics: ${graphics}.` : ""}`);
   return { line: `${smooth ? "Smooth" : "Not smooth"}: ${fps} frames a second`, small };
 }

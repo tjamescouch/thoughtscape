@@ -1,7 +1,7 @@
 // The fixed time step and the string, from owl/constraints.md and owl/components/kite-selection-world.md.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { start, step, clock, STEP } from "../flight.mjs";
+import { start, step, clock, waitsForKite, STEP } from "../flight.mjs";
 import { string } from "../kite.mjs";
 import { ground } from "../../../engine/field.mjs";
 
@@ -67,6 +67,34 @@ test("keys held to walk and reel never bury the kite", () => {
     const up = w.pos[1] - ground(w.pos[0], w.pos[2]);
     assert.ok(up >= 9.5 - 1e-6, `${up.toFixed(2)} m above the ground at ${w.t.toFixed(2)} s`);
     assert.ok(gap(w.pos, w.hand) <= w.len + 1e-9, "the string stretched");
+  }
+});
+
+test("the page says when the string waits for the kite, after 0.3 s and until it moves", () => {
+  // letting out from a short string while walking, and reeling in while walking
+  for (const [from, held] of [[{ len: 8 }, ["]", "ArrowUp"]], [{ len: 60 }, ["[", "ArrowUp", "ArrowLeft"]]]) {
+    const w = start(from), keys = new Set(held);
+    let still = 0, said = 0;
+    for (let i = 0; i < 2 / STEP; i++) {
+      const was = w.len;
+      step(w, keys);
+      still = w.len === was ? still + STEP : 0;
+      if (Math.abs(still - 0.3) > STEP / 2) assert.equal(waitsForKite(w), still > 0.3, `${held}: still for ${still.toFixed(3)} s`);
+      if (waitsForKite(w)) said++;
+    }
+    assert.ok(said > 0.5 / STEP, `${held}: the string never waited, so this tested nothing`);
+  }
+  const w = start({ len: 8 });
+  for (let i = 0; i < 1 / STEP; i++) step(w, new Set(["]", "ArrowUp"]));
+  assert.ok(waitsForKite(w));
+  step(w, new Set(["ArrowUp"]));
+  assert.equal(waitsForKite(w), false, "the key was let go");
+});
+
+test("a string that is not asked to move, or is at its end, is not waiting", () => {
+  for (const [len, held] of [[36, ["ArrowUp"]], [36, ["[", "]"]], [8, ["["]], [70, ["]"]], [36, ["["]]]) {
+    const w = start({ len });
+    for (let i = 0; i < 1 / STEP; i++) { step(w, new Set(held)); assert.equal(waitsForKite(w), false, `${len} m, ${held}`); }
   }
 });
 
