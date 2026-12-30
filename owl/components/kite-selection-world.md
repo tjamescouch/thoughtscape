@@ -40,4 +40,4 @@ depends on:
 - the hill drawn is the engine's height map; the land past the field, the haze, the turf's grain and the sky are only drawing
 - flipping `want` from `+1` (`strongest`) to `-1` (`calmest`) moves the kite by `> 10 m` into calmer air (`> 1 m/s` lower wind speed)
 - the browser's constrained `@` search finds wind at least as good (within `1e-3 m/s`) as `sel run ... via lbfgs seeds 0..9` on all five configurations of `check.mjs`, both answers within the string and clear of the ground to `1e-6 m`
-- the page holds `60` frames a second on a laptop [unclear: which laptop? choosing the kite's point takes about `1.5 ms` of the `16.7` and is done twice a frame, and nobody has measured a whole frame]
+- the page holds `60` frames a second on a laptop, a base 2020 MacBook Air (M1) (decided in review) [partial: nobody has measured one. the author's desktop, an M3 Ultra, holds `60` in headless Chrome at `1280 x 800`, and draws about `170` with the display's limit lifted]
