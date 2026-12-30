@@ -381,13 +381,13 @@ export function makeEffects(stage, { wind, ground, random, calm = false }) {
       return g;
     };
     const LAID = `
-      attribute vec2 polar; varying vec2 at;
+      attribute vec2 polar; uniform float over; varying vec2 at;
       #include <fog_pars_vertex>
       void main() {
         at = polar;
         vec4 mvPosition = viewMatrix * vec4(position, 1.0);
         gl_Position = projectionMatrix * mvPosition;
-        vec4 front = projectionMatrix * vec4(mvPosition.xyz * (1.0 - min(0.02, 0.6 / max(-mvPosition.z, 1.0)) ), 1.0);      // over ground that is drawn a little higher
+        vec4 front = projectionMatrix * vec4(mvPosition.xyz * (1.0 - min(0.04, over / max(-mvPosition.z, 1.0)) ), 1.0);      // over ground that is drawn a little higher
         gl_Position.z = front.z / front.w * gl_Position.w;
         #include <fog_vertex>
       }`;
@@ -396,9 +396,9 @@ export function makeEffects(stage, { wind, ground, random, calm = false }) {
       uniform sampler2D noise; uniform float much, seed, shown; varying vec2 at;
       #include <common>
       #include <fog_pars_fragment>
-      void main() { float a, adds = 0.0; vec3 c; ${body} if (a < 0.003) discard; ${FINISH} }`, { side: THREE.DoubleSide }, { much: { value: 0 }, seed: { value: 0 }, shown: { value: 1 }, ...uniforms });
+      void main() { float a, adds = 0.0; vec3 c; ${body} if (a < 0.003) discard; ${FINISH} }`, { side: THREE.DoubleSide }, { much: { value: 0 }, seed: { value: 0 }, shown: { value: 1 }, over: { value: 0.6 }, ...uniforms });
     const ringMeshes = Array.from({ length: RINGS }, () => show(sheet(2, 48), laid("a = much * pow(sin(at.x * PI), 1.5); c = vec3(0.62, 0.56, 0.48); adds = 0.3;"), 7));
-    const glareMeshes = Array.from({ length: 3 }, () => show(sheet(8, 28), laid("a = much * pow(1.0 - at.x, 2.0); c = vec3(1.0, 0.5, 0.2); adds = 1.0;"), 6));
+    const glareMeshes = Array.from({ length: 3 }, () => show(sheet(18, 60), laid("a = much * pow(1.0 - at.x, 2.0); c = vec3(1.0, 0.5, 0.2); adds = 1.0;", { over: { value: 4 } }), 6));
     const markMeshes = Array.from({ length: MARKS }, () => show(sheet(10, 32), laid(`
       float n = texture2D(noise, vec2(cos(at.y), sin(at.y)) * at.x * 0.7 + seed).r, r = at.x + 0.5 * (n - 0.5);
       a = 0.86 * shown * (1.0 - smoothstep(0.3, 0.95, r)) * (1.0 - smoothstep(0.9, 1.0, at.x));

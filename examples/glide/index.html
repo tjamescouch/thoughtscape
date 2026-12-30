@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Glide</title>
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { height: 100%; margin: 0; overflow: hidden; background: #0a0f1a; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  p { max-width: 32em; margin: 0 auto; padding: 30vh 20px 0; color: #e2e8f0; font: 16px/1.5 system-ui, sans-serif; }
+</style>
+<canvas role="img" aria-label="A glider that keeps itself up on the wind over bare hills. Drag to turn, wheel to zoom, W A S D or arrows to fly."></canvas>
+<script type="importmap">{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }</script>
+<script type="module">
+// A glider alone over bare hills. Sixty times a second it picks, by @, the bank and airspeed that leave it the most
+// height and speed four seconds on, and stays clear of the ground. If it runs out of hills it starts again.
+// The view goes along with it. For a person who asked for reduced motion the view stays where it is and only turns, there
+// are no threads of air, and the glider is drawn four times its size, so that it is seen from there.
+// ?biome=arctic, or another of biomes.mjs, ?hour=18 and ?seed=7 show others.
+import * as THREE from "three";
+import { makeAir } from "../../engine/air.mjs";
+import { biome, BIOME_NAMES } from "../../engine/biomes.mjs";
+import { makeEffects } from "../../engine/effects-draw.mjs";
+import { bestGlide, stepGlider } from "../../engine/glide.mjs";
+import { makeStreamers } from "../../engine/grass.mjs";
+import { createSettingsPanel } from "../../engine/settings-panel.mjs";
+import { makeSky } from "../../engine/sky-draw.mjs";
+import { createStage } from "../../engine/stage.mjs";
+import { createWorld } from "../../engine/world.mjs";
+import { makeHills } from "../hills.mjs";
+
+const asked = new URLSearchParams(location.search), name = asked.get("biome"), seed = Number(asked.get("seed") ?? 5) || 0;
+const hour = Math.min(24, Math.max(0, Number(asked.get("hour") ?? 10) || 0)), calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const colours = biome(BIOME_NAMES.includes(name) ? name : "beach"), canvas = document.querySelector("canvas");
+let stage;
+try { stage = createStage(canvas); } catch (error) {
+  canvas.replaceWith(Object.assign(document.createElement("p"), { textContent: "This page draws hills in 3D and needs WebGL 2, which this browser does not have or has switched off." }));
+  throw error;
+}
+const ground = makeHills({ seed, count: 22, tallest: 120 }), world = createWorld({ seed, ground });
+const air = world.add("air", makeAir({ seed, ground, hour, w0: 7, wz0: 3 })), wind = air.wind;
+world.add("sky", makeSky(stage, { biome: colours, hour }), { visual: true });
+const effects = world.add("effects", (random) => makeEffects(stage, { wind, ground, random, calm }), { visual: true });
+if (!calm) world.add("streamers", (random) => makeStreamers(stage, { wind, ground, random, count: 700 }), { visual: true });
+
+// ---- the hills ----
+const colour = (c) => new THREE.Color().setRGB(...c, THREE.SRGBColorSpace), [turf, rock, dry] = [colours.grass, colours.rock, colours.sand].map(colour);
+const land = new THREE.PlaneGeometry(6000, 6000, 400, 400).rotateX(-Math.PI / 2), at = land.attributes.position, tints = [], c = new THREE.Color();
+for (let i = 0; i < at.count; i++) {
+  // squares of 7 m in the middle, wider and wider towards the edge
+  const [x, z] = [at.getX(i), at.getZ(i)].map((v) => v * (0.47 + 0.53 * (v / 3000) ** 2)), y = ground.height(x, z), steep = Math.hypot(ground.gradX(x, z), ground.gradZ(x, z));
+  at.setXYZ(i, x, y, z);
+  c.copy(turf).multiplyScalar(0.5).lerp(dry, Math.min(1, y / 260) + 0.04 * Math.sin(0.013 * x + 1.7 * Math.sin(0.0071 * z)) * Math.sin(0.011 * z + 1.3 * Math.sin(0.0053 * x)) + 0.08).lerp(rock, Math.min(1, Math.max(0, (steep - 0.45) / 0.4)));
+  tints.push(c.r, c.g, c.b);
+}
+land.setAttribute("color", new THREE.Float32BufferAttribute(tints, 3));
+land.computeVertexNormals();
+stage.scene.add(new THREE.Mesh(land, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 })));
+
+// ---- the glider: its nose is its +z ----
+const craft = new THREE.Group(), SPAN = 15, white = new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.35, side: THREE.DoubleSide }), red = new THREE.MeshStandardMaterial({ color: 0xc2402f, roughness: 0.5, side: THREE.DoubleSide });
+const wing = (half, root, tip, sweep, rise) => {             // one flat wing on either side
+  const g = new THREE.BufferGeometry(), v = [];
+  for (const side of [-1, 1]) v.push(0, 0, root / 2, side * half, rise, tip / 2 - sweep, side * half, rise, -tip / 2 - sweep, 0, 0, root / 2, side * half, rise, -tip / 2 - sweep, 0, 0, -root / 2);
+  g.setAttribute("position", new THREE.Float32BufferAttribute(v, 3));
+  g.computeVertexNormals();
+  return g;
+};
+const body = new THREE.LatheGeometry([[0, -3.9], [0.09, -3.8], [0.13, -1.6], [0.36, 0.2], [0.42, 1.2], [0.3, 2], [0, 2.5]].map(([r, z]) => new THREE.Vector2(r, z)), 14).rotateX(Math.PI / 2);
+const part = (geometry, material, y, z) => { const m = new THREE.Mesh(geometry, material); m.position.set(0, y, z); craft.add(m); return m; };
+part(body, white, 0, 0); part(wing(SPAN / 2, 1.05, 0.45, 0.15, 0.55), white, 0.25, 0.7); part(wing(1.5, 0.6, 0.35, 0.15, 0), red, 1.15, -3.6);
+part(new THREE.BoxGeometry(0.06, 1.2, 0.7), red, 0.6, -3.6);
+craft.rotation.order = "YXZ";
+if (calm) craft.scale.setScalar(4);
+stage.scene.add(craft);
+
+const tips = [[0, 0, 0], [0, 0, 0]];
+const flying = world.add("glider", (random) => {
+  const { range } = random.stream("starts");
+  const hand = { bank: 0, airspeed: 27 }, told = { ...hand };
+  let glider, was, now, trails = [], down = 0, drawn = true, starts = 0;
+  const pose = () => ({ at: [...glider.position], heading: glider.heading, bank: glider.bank, climb: 0 });
+  function start() {
+    // over the windward side of the tallest hill
+    const hill = ground.hills.reduce((a, b) => (b.height > a.height ? b : a)), x = hill.x - 0.7 * hill.width, z = hill.z - 0.3 * hill.width + range(-20, 20);
+    glider = { position: [x, ground.height(x, z) + 70, z], heading: range(-0.4, 0.4) + Math.PI / 2, bank: 0, airspeed: 27 };
+    hand.bank = told.bank = 0; hand.airspeed = told.airspeed = 27;
+    was = now = pose(); starts++; down = 0;
+    place();
+    for (const one of trails) one.stop();
+    trails = tips.map((tip) => effects.trail(tip, 7));
+  }
+  function place() {                                         // where the wing tips are
+    const { at, heading, bank } = now, half = SPAN / 2 * craft.scale.x, side = half * Math.cos(bank);
+    tips.forEach((tip, i) => { const s = i ? 1 : -1; tip[0] = at[0] - s * side * Math.sin(heading); tip[1] = at[1] + 0.8 * craft.scale.x - s * half * Math.sin(bank); tip[2] = at[2] + s * side * Math.cos(heading); });
+  }
+  return {
+    phase: "flight",
+    get glider() { return glider; }, get starts() { return starts; },
+    get moved() { return [0, 1, 2].map((k) => now.at[k] - was.at[k]); },
+    step(t, dt) {
+      if (!glider) start();
+      if (glider.airspeed === 0 || Math.hypot(glider.position[0], glider.position[2]) > 950) { down += dt; if (down > 2.5) { start(); return; } }
+      if (glider.airspeed > 0) {
+        // many choices are nearly as good, and the pick jumps between them: a hand on the stick follows it softly, or the
+        // glider would shiver, for each bit of speed is taken out of its height
+        const pick = bestGlide(glider, t, wind, ground);
+        for (const [what, seconds] of [["bank", 0.3], ["airspeed", 1]]) {
+          const k = 1 - Math.exp(-dt / seconds);
+          hand[what] += k * (pick[what] - hand[what]); told[what] += k * (hand[what] - told[what]);
+        }
+        stepGlider(glider, t, dt, told, wind, ground);
+      }
+      was = now; now = pose();
+      now.climb = was.climb + 0.05 * ((now.at[1] - was.at[1]) / dt / 27 - was.climb);
+      place();
+    },
+    draw({ blend }) {
+      const mix = (a, b) => a + blend * (b - a);
+      craft.position.set(...was.at.map((v, k) => mix(v, now.at[k])));
+      craft.rotation.set(-mix(was.climb, now.climb), Math.PI / 2 - mix(was.heading, now.heading), mix(was.bank, now.bank));
+      craft.visible = drawn;
+    },
+    setOn() {}, setDrawn(value) { drawn = value; craft.visible = value; }, dispose() {},
+  };
+});
+
+// ---- the view: it goes along with the glider, wherever the person has turned it ----
+const wide = canvas.clientWidth / canvas.clientHeight, seen = new THREE.Vector3(), step = new THREE.Vector3();
+let starts = 0;
+function follow() {
+  if (flying.starts !== starts) {                            // a new flight: stand behind it
+    starts = flying.starts;
+    const back = wide < 1 ? 78 : 52, { heading } = flying.glider;
+    if (calm) stage.camera.position.set(craft.position.x - 190, craft.position.y + 30, craft.position.z + (wide < 1 ? 260 : 190));
+    else stage.camera.position.set(craft.position.x - back * Math.cos(heading - 0.5), craft.position.y + 0.36 * back, craft.position.z - back * Math.sin(heading - 0.5));
+    stage.controls.target.copy(craft.position);
+  } else {
+    step.subVectors(craft.position, seen);
+    stage.controls.target.add(step);
+    if (!calm) stage.camera.position.add(step);
+  }
+  seen.copy(craft.position);
+  const low = ground.height(stage.camera.position.x, stage.camera.position.z) + 3;
+  if (stage.camera.position.y < low) stage.camera.position.y = low;
+  stage.controls.update();
+}
+
+createSettingsPanel([
+  { group: "Air", name: "wind", on: true, change: (on) => world.set("air", on) },
+  ...(calm ? [] : [{ group: "Air", name: "threads of air", on: true, change: (on) => world.set("streamers", on) }]),
+  { group: "Glider", name: "trails", on: true, change: (on) => effects.setEffect("trail", on) },
+]);
+
+function picture() { world.draw({ camera: stage.camera }); follow(); }
+world.advance(world.dt);
+picture();
+stage.frame((seconds) => { world.advance(seconds); picture(); });
+Object.assign(window, { stage, world, ground, effects, flying, picture });        // for the console, and for the test
+</script>
