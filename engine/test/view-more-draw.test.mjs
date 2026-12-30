@@ -26,8 +26,10 @@ describe("binoculars, surfaces, shadows and a headset", { skip: noChrome }, () =
     assert.ok(near.up && near.power === 4 && Math.abs(tan(was.fov) / tan(near.fov) - 4) < 1e-6, JSON.stringify(near));
     assert.match(near.says, new RegExp(`^${Math.round(near.sight.range)} m · bearing \\d+° · (no wind across|wind [\\d.]+ m/s to the (left|right))$`));
     assert.ok(near.box.left >= 0 && near.box.right <= 375);
-    await p.press("4", "Digit4");
-    assert.equal((await state()).power, 1, "a camera that races along has none");
+    for (const key of ["3", "4"]) {
+      await p.press(key, `Digit${key}`);
+      assert.equal((await state()).power, 1, "a camera that goes along with something has none, or it flashes");
+    }
     await p.press("2", "Digit2");
     assert.equal((await state()).power, 4);
     await p.press("Escape", "Escape");

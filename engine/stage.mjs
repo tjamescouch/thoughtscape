@@ -56,7 +56,7 @@ export function createStage(canvas) {
       move.addScaledVector(ahead, f).addScaledVector(right, r).addScaledVector(camera.up, u);
     }
     if (move.lengthSq() < 1e-9) return;                    // two keys that cancel
-    const speed = (3 + 0.6 * camera.position.distanceTo(controls.target)) * (fast ? 2.4 : 1) * Math.min(1, camera.fov / 38);   // m/s, quicker from afar and slower through binoculars
+    const speed = (3 + 0.6 * camera.position.distanceTo(controls.target)) * (fast ? 2.4 : 1) * Math.min(1, (camera.fov / 38) ** 3);   // m/s, quicker from afar, and through binoculars so slow that what goes by does not flash
     move.setLength(speed * Math.min(seconds, 0.1));
     camera.position.add(move);
     controls.target.add(move);

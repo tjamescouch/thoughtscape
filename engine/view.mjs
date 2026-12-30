@@ -394,8 +394,11 @@ export function makeCameras(stage, { ground, water, wind, random = makeRandom(1)
     camera.updateProjectionMatrix();
   }
 
-  /** Whether a person points this camera, on ground or in the air: only then is it steady enough for binoculars. */
-  const steady = () => free || name === "walk";
+  /**
+   * Whether the camera is steady enough for binoculars: a person points it, and it goes along with nothing. Beside something
+   * that moves, what is behind that would sweep by so fast that it flashes.
+   */
+  const steady = () => (free && !(carried && !carried.s.still)) || name === "walk";
 
   // ---- a headset ----
   /**
@@ -456,7 +459,7 @@ export function makeCameras(stage, { ground, water, wind, random = makeRandom(1)
       wanted = { name: which, targets: target, all: list.map(subject), watched: wanted?.watched };
     },
 
-    /** Bring what is looked at so many times nearer, as binoculars do; 1 puts them down. Only orbit, follow and walk heed it. */
+    /** Bring what is looked at so many times nearer, as binoculars do; 1 puts them down. Only orbit, walk, and follow with a target that stays put heed it. */
     magnify(to) {
       if (!(to >= 1 && to <= 20)) throw new RangeError(`binoculars bring things 1 to 20 times nearer, not ${to}`);
       times = to;
