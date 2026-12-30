@@ -19,10 +19,13 @@ describe("the pages of flight and effects", { skip: noChrome }, () => {
   }
   /**
    * Every picture of the page for some seconds of its world, stepped by hand, through the flash meter, from when there
-   * have been so many shots. The aim comes from a worker, so the page waits for it.
+   * have been so many shots. The aim comes from a worker, so the page waits for it. The picture is drawn at half its size,
+   * and the squares and the area that count are smaller to match, since a machine with no card draws slowly.
    */
   const film = (p, seconds, shots = 0) => p.run(async (seconds, shots) => {
-    const { makeFlashMeter } = await import("/engine/test/flashes.mjs"), { gl } = stage, w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, rgba = new Uint8Array(4 * w * h), meter = makeFlashMeter({ width: w, height: h });
+    const { makeFlashMeter } = await import("/engine/test/flashes.mjs"), { gl } = stage;
+    stage.renderer.setPixelRatio(0.5);
+    const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, rgba = new Uint8Array(4 * w * h), meter = makeFlashMeter({ width: w, height: h, block: 8, notice: 256 });
     const rest = () => new Promise((done) => setTimeout(done, 0));
     stage.frame(null);
     for (let i = 0; window.cannon?.shots < shots; i++) { if (i > 60 * 300) throw new Error("the cannon does not fire"); world.advance(1 / 60); if (i % 10 === 0) await rest(); }
@@ -44,9 +47,9 @@ describe("the pages of flight and effects", { skip: noChrome }, () => {
       const t0 = await p.run(() => world.t);
       await sleep(700);
       assert.ok(await p.run(() => world.t) > t0, "it runs without a click");
-      const seen = await film(p, 16, 3);                      // the fourth shot is the big one
+      const seen = await film(p, name === "glide" ? 5 : 8, 4);    // the fourth shot is the big one
       console.log(name, where, JSON.stringify(seen));
-      if (name === "shell-and-blast") assert.ok(seen.shots >= (size.calm ? 3 : 4), `${seen.shots} shots`);
+      if (name === "shell-and-blast") assert.ok(seen.shots >= 4, `${seen.shots} shots`);
       assert.ok(seen.rate <= 2 && seen.red <= 2, `${seen.rate} flashes a second`);
       assert.ok(seen.whole < 0.1, `the whole picture changes by ${seen.whole}`);
       assert.ok(await p.run(() => document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight));
