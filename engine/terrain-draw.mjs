@@ -278,7 +278,7 @@ export function makeTerrainView(stage, ground, { biome, sun, shade, water } = {}
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
         // broad unevenness in the shading alone, so that the long even ripples of the hills do not read as corduroy
         vec2 tsUneven = (vec2(tsRough((tsAt.xz + vec2(3.0, 0.0)) * 0.03), tsRough((tsAt.xz + vec2(0.0, 3.0)) * 0.03)) - tsRough(tsAt.xz * 0.03)) / 3.0;
-        if (tsMaterial > 0.5) normal = normalize(normal - (viewMatrix * vec4(tsUneven.x, 0.0, tsUneven.y, 0.0)).xyz * 7.0 * tsReach);
+        if (tsMaterial > 0.5) normal = normalize(normal - (viewMatrix * vec4(tsUneven.x, 0.0, tsUneven.y, 0.0)).xyz * 7.0 * tsReach * smoothstep(-6.0, 0.0, tsAt.y));
         if (tsMed > 0.001) {
           float e = mix(0.010, 0.075, smoothstep(1.8, 36.0, tsFar));
           float hx = tsGrain(tsAt.xz + vec2(e, 0.0), tsSteep, tsMed, tsFine, tsMicro) - tsGrit, hz = tsGrain(tsAt.xz + vec2(0.0, e), tsSteep, tsMed, tsFine, tsMicro) - tsGrit;
@@ -315,6 +315,7 @@ export function makeTerrainView(stage, ground, { biome, sun, shade, water } = {}
   group.add(surface);
 
   let mesh = null, next = null;                               // the one drawn, and a finer one being worked out
+  let catchUp = 0;                                            // points the finer one may spend in a step on what changed meanwhile
   let high = null, highStale = true;                          // the map for shadows, and whether it must be drawn again
   let seenTiles = "";
   function show(m) {
@@ -463,14 +464,18 @@ export function makeTerrainView(stage, ground, { biome, sun, shade, water } = {}
       follow();
       const spent = mesh.build(changed);
       if (spent) highStale = true;
-      if (!next && effects.refine && mesh.side < top) next = makeMesh(RUNGS[RUNGS.indexOf(mesh.side) + 1]);
+      if (!next && effects.refine && mesh.side < top) { next = makeMesh(RUNGS[RUNGS.indexOf(mesh.side) + 1]); catchUp = 0; }
       if (next) {
         next.build(Math.max(1, POINTS - spent));
         if (next.whole) {
-          next.build(changed);                              // whole, but the ground may have changed since a row was worked out
-          const m = next;
-          next = null;
-          show(m);
+          // whole, but the ground may have changed since a row was worked out. It is shown only once nothing is left to do,
+          // and may do more in each step it falls short, so that ground that never stops changing cannot put it off for ever
+          catchUp += changed;
+          if (next.build(catchUp) < catchUp) {
+            const m = next;
+            next = null;
+            show(m);
+          }
         }
       }
       if (effects.plants) plants.grow();

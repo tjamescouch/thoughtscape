@@ -15,7 +15,7 @@ a seeded island with exact slopes that can be cratered, dug and piled, and a mes
 - say whether a step from one place to another is too steep, and turn it along the slope
 - dig, pile and flatten ground while the world runs, and let sand steeper than its resting angle slide
 - let fast shallow water pick sand up, carry it and drop it where the water slows
-- draw the ground at once with `65 x 65` points and refine it to `129`, `257` or `385` a side without a visible stall. each rung is worked out over many steps and replaces the last when it is whole [partial: it does, and a step stays short; nobody has yet judged whether it shows]
+- draw the ground at once with `65 x 65` points and refine it to `129`, `257` or `385` a side without a visible stall. each rung is worked out over many steps and replaces the last in a step when it is whole and holds every change so far, which comes even if the ground changes in every step [partial: it does, and a step stays short; nobody has yet judged whether it shows]
 - draw the ground as one smooth curved surface that passes through the true heights and slopes at the mesh points
 - draw rock layers, wet shore, sun shadows, soft occlusion, six biomes, trees and boulders. a tree or boulder whose ground moves by more than `0.5 m` is gone until that is undone. nothing grows where the biome's leaves are red, and there are more boulders; a jungle has `8` times hair trigger's trees. black sand is lightened until shapes show in it. for a person who asked for reduced motion the light under water holds still [partial: all are drawn, each changes the picture and the six biomes differ; nobody has yet judged how they look]
 

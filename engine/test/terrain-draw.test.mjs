@@ -112,6 +112,52 @@ describe("the ground, drawn", { skip: noChrome }, () => {
     for (const worst of seen.flat()) assert.ok(worst < 0.01, `off by ${seen.map((s) => s.join(", ")).join("; ")} m`);
   });
 
+  test("a finer mesh takes over only when it holds every change, however many there were", async (t) => {
+    const p = await withGround(t);
+    const seen = await p.run(() => {
+      const out = {};
+      const swap = (name, ground, view, side, change) => {
+        for (let i = 0; view.side < side; i++) { if (i > 2000) throw new Error(name + " never reached " + side); change(i); view.step(0, 1 / 60); }
+        out[name] = misses(view, ground).worst;
+        view.dispose();
+      };
+      const island = makeIsland({ seed: 31337 }), view = make(island);
+      while (view.side < 257) view.step(0, 1 / 60);
+      steps(view, 110);
+      const at = [[-420, -300], [400, -280], [-100, -200], [200, -220], [-300, -100], [300, 60]];
+      swap("six craters", island, view, 385, (i) => { if (i % 6 === 0 && i / 6 < at.length) island.addCrater(...at[i / 6], 34, 15.3); });
+      const sand = makeEditableGround({ size: 12, cells: 200 });
+      swap("two diggers", sand, make(sand), 257, (i) => sand.dig(i % 2 ? 5 : -5, -4 + (i * 0.05) % 8, 0.8, 0.05));
+      return out;
+    });
+    for (const worst of Object.values(seen)) assert.ok(worst < 0.01, JSON.stringify(seen));
+  });
+
+  test("ground that changes in every step still gets its finest mesh, and each mesh is true when it takes over", async (t) => {
+    const p = await withGround(t);
+    const seen = await p.run(() => {
+      const out = {};
+      const run = (name, ground, change) => {
+        const view = make(ground), at = out[name] = {};
+        for (let i = 0; view.side < 385; i++) {
+          if (i > 3000) throw new Error(name + " stays at " + view.side);
+          const was = view.side;
+          change(i); view.step(0, 1 / 60);
+          if (view.side !== was) at[view.side] = { step: i, worst: misses(view, ground).worst };
+        }
+        view.dispose();
+      };
+      const island = makeIsland({ seed: 31337 }), ids = [];
+      run("a crater a step", island, (i) => { ids.push(island.addCrater((i * 379) % 1600 - 800, (i * 233) % 1400 - 700, 34, 15.3)); if (ids.length > 8) island.removeCrater(ids.shift()); });
+      const sand = makeEditableGround({ size: 12, cells: 300 });
+      run("digging", sand, (i) => { sand.dig(i % 2 ? 5 : -5, (i * 0.37) % 10 - 5, 0.8, 0.05); sand.pile(i % 2 ? -5 : 5, (i * 0.61) % 10 - 5, 0.8, 0.05); });
+      const swell = { version: 0, height: (x, z) => 20 + swell.version % 7 + x * 0.01, gradX: () => 0.01, gradZ: () => 0 };      // all of it, and it does not say where
+      run("all of it", swell, () => { swell.version++; });
+      return out;
+    });
+    for (const at of Object.values(seen)) for (const { worst } of Object.values(at)) assert.ok(worst < 0.01, JSON.stringify(seen));
+  });
+
   test("a change in the ground reaches the surface between the points too: as if drawn afresh", async (t) => {
     const p = await withGround(t);
     const [places, slopes] = await p.run(() => {
