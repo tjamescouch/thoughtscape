@@ -8,7 +8,7 @@ import { DAYLIGHT } from "./world.mjs";
 
 const RUNGS = [65, 129, 257, 385];                          // mesh points a side, coarsest first
 const POINTS = 770;                                          // mesh points worked out in a step: a count, never a time
-const CHANGED = 4096, SAND = 129 * 129;                      // the same where the ground has changed, and for loose sand, which is quick to look up
+const CHANGED = 65 * 65, SAND = 129 * 129;                   // the most in a step where the ground has changed, and for loose sand, which is quick to look up
 const TILE = 16;                                             // mesh squares a side of one drawn tile
 const SHADOWS = 1024;                                        // cells a side of the map that shadows are walked over
 const COVER = 128, COVER_ROWS = 8;                           // the map of water and cloud shade, and its rows read in a step
@@ -149,7 +149,7 @@ const GROUND_COLOUR = `
   #else
     vec3 tsFace = normalize(tsUp);
   #endif
-  float tsFar = length(tsAt - cameraPosition), tsSteep = clamp(1.0 - abs(tsFace.y), 0.0, 1.0), tsGrit = 0.0, tsRock = 0.0, tsWet = 0.0;
+  float tsFar = length(tsAt - cameraPosition), tsSteep = clamp(1.0 - abs(tsFace.y), 0.0, 1.0), tsGrit = 0.0, tsRock = 0.0, tsWet = 0.0, tsSunk = 0.0;
   float tsMed = 0.0, tsFine = 0.0, tsMicro = 0.0;
   vec4 tsOver = texture2D(tsCover, tsAt.xz / tsSize + 0.5);
   if (tsMaterial > 0.5) {
@@ -173,6 +173,7 @@ const GROUND_COLOUR = `
     if (tsWet > 0.001) {
       diffuseColor.rgb *= mix(1.0, 0.58, tsWet);
       if (under > 0.0) {
+        tsSunk = tsWet * smoothstep(0.0, 0.3 * tsReach, under);
         vec2 a = tsAt.xz * 0.34 + vec2(tsTime * 0.21, -tsTime * 0.15), b = mat2(0.8, -0.6, 0.6, 0.8) * (tsAt.xz * 0.39) + vec2(-tsTime * 0.17, tsTime * 0.19);
         float glow = pow(clamp(1.0 - abs(tsNoise(a) + tsNoise(b) - 1.0), 0.0, 1.0), 3.6) * smoothstep(0.0, 0.3, under) * (1.0 - smoothstep(0.3, 12.0, under));
         vec3 bed = diffuseColor.rgb + mix(tsShallow, vec3(0.95, 0.98, 1.0), 0.55) * glow * 0.52 * tsReach;
@@ -203,18 +204,21 @@ export function makeTerrainView(stage, ground, { biome, sun, shade, water } = {}
   function makeMesh(side) {
     const along = Float64Array.from({ length: side }, (_, i) => { const u = i * 2 / (side - 1) - 1; return half * (even * u + (1 - even) * u * u * u); });
     const data = new Float32Array(side * side * 4), texture = new THREE.DataTexture(data, side, side, THREE.RGBAFormat, THREE.FloatType);
-    // of each row, the first and last point that must be worked out
-    const from = new Int32Array(side).fill(0), to = new Int32Array(side).fill(side - 1), done = new Uint8Array(side);
-    let row = 0, never = side, highest = -Infinity, lowest = Infinity;
+    // which points must be worked out, and how many that is in each row and in all
+    const due = new Uint8Array(side * side).fill(1), owed = new Int32Array(side).fill(side), done = new Uint8Array(side);
+    let left = side * side, row = 0, never = side, highest = -Infinity, lowest = Infinity;
 
     function work(j) {
-      for (let i = from[j]; i <= to[j]; i++) {
+      for (let i = 0; i < side; i++) {
+        if (!due[j * side + i]) continue;
+        due[j * side + i] = 0;
         const k = (j * side + i) * 4, h = ground.height(along[i], along[j]);
         data[k] = h; data[k + 1] = ground.gradX(along[i], along[j]); data[k + 2] = ground.gradZ(along[i], along[j]);
         if (h > highest) highest = h;
         if (h < lowest) lowest = h;
       }
-      from[j] = side; to[j] = -1;
+      left -= owed[j];
+      owed[j] = 0;
       if (!done[j]) { done[j] = 1; never--; }
     }
     /** How the slope along x changes along z, from the rows on either side. */
@@ -225,20 +229,25 @@ export function makeTerrainView(stage, ground, { biome, sun, shade, water } = {}
     return {
       side, texture,
       get whole() { return never === 0; },
+      /** Points still to be worked out. */
+      get left() { return left; },
       get highest() { return highest; },
       get lowest() { return lowest; },
       stale([x0, z0, x1, z1]) {
         const first = along.findIndex((v) => v >= x0), last = along.findLastIndex((v) => v <= x1);
         if (first < 0 || last < first) return;
-        for (let j = 0; j < side; j++) if (along[j] >= z0 && along[j] <= z1) { from[j] = Math.min(from[j], first); to[j] = Math.max(to[j], last); }
+        for (let j = 0; j < side; j++) {
+          if (along[j] < z0 || along[j] > z1) continue;
+          for (let k = j * side + first; k <= j * side + last; k++) if (!due[k]) { due[k] = 1; owed[j]++; left++; }
+        }
       },
       /** Work out rows until count points are spent, at least one row. Gives the points spent. */
       build(count) {
         const was = never, rows = [];
         let spent = 0;
         for (let looked = 0; looked < side && spent < count; looked++, row = (row + 1) % side) {
-          if (to[row] < from[row]) continue;
-          spent += to[row] - from[row] + 1;
+          if (!owed[row]) continue;
+          spent += owed[row];
           work(row);
           rows.push(row);
         }
@@ -290,7 +299,10 @@ export function makeTerrainView(stage, ground, { biome, sun, shade, water } = {}
         float tsAir = tsOpen(tsAt);
         reflectedLight.indirectDiffuse *= tsAir;
         reflectedLight.indirectSpecular *= tsAir * (1.0 - 0.6 * tsRock);
-        reflectedLight.directDiffuse *= mix(1.0, tsAir, 0.35);`);
+        reflectedLight.directDiffuse *= mix(1.0, tsAir, 0.35);
+        // wet ground shines in air. Under water it does not: the shine is the water's own, and the water draws it
+        reflectedLight.directSpecular *= 1.0 - tsSunk;
+        reflectedLight.indirectSpecular *= 1.0 - tsSunk;`);
   };
   material.customProgramCacheKey = () => "ts-terrain";
 
@@ -315,7 +327,6 @@ export function makeTerrainView(stage, ground, { biome, sun, shade, water } = {}
   group.add(surface);
 
   let mesh = null, next = null;                               // the one drawn, and a finer one being worked out
-  let catchUp = 0;                                            // points the finer one may spend in a step on what changed meanwhile
   let high = null, highStale = true;                          // the map for shadows, and whether it must be drawn again
   let seenTiles = "";
   function show(m) {
@@ -464,17 +475,15 @@ export function makeTerrainView(stage, ground, { biome, sun, shade, water } = {}
       follow();
       const spent = mesh.build(changed);
       if (spent) highStale = true;
-      if (!next && effects.refine && mesh.side < top) { next = makeMesh(RUNGS[RUNGS.indexOf(mesh.side) + 1]); catchUp = changed; }
+      if (!next && effects.refine && mesh.side < top) next = makeMesh(RUNGS[RUNGS.indexOf(mesh.side) + 1]);
       if (next) {
-        next.build(Math.max(1, POINTS - spent));
-        if (next.whole) {
-          // whole, but the ground may have changed since a row was worked out. It is shown only once nothing is left to do,
-          // and may do a little more after each step it falls short, so that ground that never stops changing cannot put it off for ever
-          if (next.build(catchUp) < catchUp) {
-            const m = next;
-            next = null;
-            show(m);
-          } else catchUp += changed / 4;
+        // Once whole it has only to catch up with what changed meanwhile, in what the drawn mesh leaves of the step. It is
+        // shown when nothing is left to do: if the ground changes too much in every step for that, when the changes ease.
+        next.build(Math.max(1, (next.whole ? changed : POINTS) - spent));
+        if (next.whole && !next.left) {
+          const m = next;
+          next = null;
+          show(m);
         }
       }
       if (effects.plants) plants.grow();

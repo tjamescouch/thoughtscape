@@ -77,24 +77,29 @@ export async function openBrowser() {
   async function open({ width = 1280, height = 800, calm = false } = {}) {
     const { targetId } = await send("Target.createTarget", { url: "about:blank" });
     const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
-    const call = (method, params) => send(method, params, sessionId), problems = [];
-    let loaded;
+    const problems = [];
+    let loaded, gone = null, crash;
     const ready = new Promise((done) => { loaded = done; });
+    // A page can crash while Chrome lives on, and then never answers either.
+    const crashed = new Promise((_, reject) => { crash = reject; });
+    crashed.catch(() => {});
+    const call = async (method, params) => { if (gone) throw gone; return Promise.race([send(method, params, sessionId), crashed]); };
     // that reading back from the card is slow is no news to a test that reads back
     const slow = (text) => /GPU stall due to ReadPixels/.test(text);
     hears.add((m) => {
       if (m.sessionId !== sessionId) return;
       if (m.method === "Page.loadEventFired") loaded();
+      if (m.method === "Inspector.targetCrashed") crash(gone = new Error("the page crashed in the middle of a test"));
       if (m.method === "Runtime.exceptionThrown") problems.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
       if (m.method === "Runtime.consoleAPICalled" && ["error", "warning"].includes(m.params.type)) problems.push(m.params.args.map((a) => a.value ?? a.description).join(" "));
       if (m.method === "Log.entryAdded" && ["error", "warning"].includes(m.params.entry.level) && !slow(m.params.entry.text)) problems.push(m.params.entry.text);
     });
-    for (const domain of ["Runtime", "Log", "Page"]) await call(`${domain}.enable`);
+    for (const domain of ["Inspector", "Runtime", "Log", "Page"]) await call(`${domain}.enable`);
     const size = (w, h) => call("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false });
     await size(width, height);
     if (calm) await call("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
     await call("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/` });
-    await Promise.race([ready, lost]);
+    await Promise.race([ready, lost, crashed]);
 
     const key = (type, name, code, modifiers = 0) => call("Input.dispatchKeyEvent", { type, key: name, code, modifiers,
       windowsVirtualKeyCode: { Enter: 13, Tab: 9, Escape: 27, " ": 32 }[name], ...(type === "keyDown" && { text: { Enter: "\r", " ": " " }[name] }) });
