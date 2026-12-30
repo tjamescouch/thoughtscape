@@ -222,7 +222,7 @@ export function makeSky(stage, { biome, hour, dayLength } = {}) {
     const sine = on.day ? sine_of(s[1]) : 1, bright = on.day ? daylight(sine) : 1, warm = on.day ? dusk(sine) : 0, night = 1 - bright;
     const tint = [(0.40 + 0.60 * bright) * (1 + 0.10 * warm), (0.44 + 0.56 * bright) * (1 - 0.10 * warm), (0.57 + 0.43 * bright) * (1 - 0.24 * warm)];
     u.sun.value.set(...s);
-    u.moon.value.set(-s[0], Math.max(0.38, -s[1]), 0.3).normalize();
+    u.moon.value.set(-s[0], Math.max(0.38, -s[1]), 0.6).normalize();   // never straight overhead, where it would show no shapes
     u.light.value.copy(night > 0.5 ? u.moon.value : u.sun.value);
     u.lit.value = Math.abs(2 * bright - 1);                  // so that the light on the mountains does not jump as it changes sides
     u.day.value = bright; u.warm.value = warm; u.night.value = night; u.time.value = t;
@@ -246,7 +246,7 @@ export function makeSky(stage, { biome, hour, dayLength } = {}) {
     skyLight.groundColor.copy(earth);
     // the moon stands lowest just after sunset and lights level ground least then. The sky makes up for it, and glows a
     // while after the sun is gone, or twilight would be darker than midnight
-    skyLight.intensity = SKY * (NIGHT + (1 - NIGHT) * bright) + night * 2.3 * MOON * (0.95 - u.moon.value.y)
+    skyLight.intensity = SKY * (NIGHT + (1 - NIGHT) * bright) + (1 - smooth(0, 0.45, sine)) * 2.3 * MOON * (0.95 - u.moon.value.y)
       + AFTERGLOW * smooth(-0.5, 0.25, sine) * (1 - smooth(0.2, 0.7, sine));
 
     back.copy(u.horizon.value).multiply(u.tint.value);

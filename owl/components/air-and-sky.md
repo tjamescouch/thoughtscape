@@ -10,11 +10,12 @@ one wind that rises over hills, and the clouds, grass, streamers and sky that sh
 
 ## capabilities
 
-- give the full three-part wind anywhere and at any time over any ground, rising where it meets a slope and sinking behind it. over the sea it is level at the water
+- give the full three-part wind anywhere and at any time over any ground, rising where it meets a slope and sinking behind it. over the sea it is level at the water, except near a shore: there it follows the slope of the bed, wholly at the water's edge, by `61%` where the water is `1 m` deep and by less than `1%` where it is `10 m`
 - warm sunlit slopes so that air rises above them, fastest `90 m` up, and not over slopes in their own shade or at night
 - grow, carry and thin four layers of cloud by that wind and by the lift of the hills under them. within `1200 m` of the grid's edge the wind that carries them turns into the layer's mean, so that the edges meet
-- draw clouds with depth, their shadows on ground and sea, a sky with sun, moon, stars and aurora, day and night, far mountains and mist [partial: built and tested; nobody has yet judged how it looks]
+- draw clouds with depth, their shadows on ground and sea, a sky with sun, moon, stars and aurora, day and night, far mountains and mist. the far sea and the feet of the mountains go over into the colour of the horizon. nights are paler blue than hair trigger's [partial: built and tested; nobody has yet judged how it looks]
 - bend each tuft of grass by the wind at that tuft. each asks it anew every `24` steps and bends smoothly in between, within `0.05 m/s` of the wind there [partial: built and tested; nobody has yet judged how it looks]
+- grow grass by the biome: green ones are full of it, the arctic has `52%` as many tufts, dry ones `30%`, and where the biome's leaves are red there is none. so Mars is bare, a wanted difference from hair trigger, which has scrub there. a tuft is several thin blades, about `1 m` tall
 - draw streamers that move at the speed of the air. each asks the wind anew every `4` steps; on average they go within `0.2%` of its speed, where hair trigger's go `5.4` times too fast
 
 ## interfaces
@@ -39,4 +40,6 @@ depends on:
 - everything that shows or feels wind reads the same `wind`: at one place and time, grass, streamers, clouds, smoke, a shell and a glider get the same numbers [partial: grass, streamers and clouds do; smoke, shells and gliders do not exist yet]
 - cloud water is never negative, and with growth and thinning off its total stays within `0.1%` over `10 min`
 - clouds step by the world's `dt` and look no different after an hour than after a minute: the mean, spread, cover and sharpness of each layer stay within a third
+- on open ground, from noon to midnight the light dims evenly, and no hour is darker than midnight, within `2` of `255` in every biome. the moon stands lowest just after sunset, so the sky's light makes up for what it does not give, a wanted difference from hair trigger, whose twilight is darkest
+- air and sky that are told the same hour together agree on it from then on, even if one was off or hidden
 - nothing in the sky flashes

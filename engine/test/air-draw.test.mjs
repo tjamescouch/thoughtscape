@@ -116,6 +116,65 @@ describe("sky, clouds, grass and streamers, drawn", { skip: noChrome }, () => {
     assert.deepEqual(p.problems, []);
   });
 
+  test("sky: in all six biomes the ground dims evenly from noon to night, and no hour is darker than midnight", async (t) => {
+    const p = await bare(t);
+    const days = await p.run(() => {
+      // a hill in the colours the terrain part gives its ground: black sand lightened to 0.34, and some leaf. it is one colour, so that only light shows its shape
+      const land = new THREE.PlaneGeometry(1600, 1600, 120, 120).rotateX(-Math.PI / 2), at = land.attributes.position, out = {};
+      for (let i = 0; i < at.count; i++) at.setY(i, ground.height(at.getX(i), at.getZ(i)) + 12 * Math.sin(at.getX(i) / 25) * Math.cos(at.getZ(i) / 30));
+      land.computeVertexNormals();
+      stage.camera.position.set(-260, 210, 420); stage.controls.target.set(0, 30, 0); stage.controls.update();
+      for (const name of BIOME_NAMES) {
+        const colours = biome(name), light = Math.max(1, 0.34 / Math.max(...colours.sand));
+        const sand = new THREE.Color().setRGB(...colours.sand.map((v) => v * light), THREE.SRGBColorSpace), leaf = new THREE.Color().setRGB(...colours.leaf, THREE.SRGBColorSpace);
+        const mesh = new THREE.Mesh(land, new THREE.MeshStandardMaterial({ color: sand.lerp(leaf, 0.3), roughness: 0.95 })), sky = makeSky(stage, { biome: colours, hour: 0 });
+        stage.scene.add(mesh);
+        out[name] = [];
+        for (let hour = 0; hour <= 24; hour += 0.25) {
+          sky.setHour(hour);
+          const shot = photo(0, sky), n = 320 * 66 * 4;      // the lower third, which is all ground
+          let sum = 0, square = 0;
+          for (let i = 0; i < n; i += 4) { const v = (shot[i] + shot[i + 1] + shot[i + 2]) / 3; sum += v; square += v * v; }
+          const mean = sum / (n / 4);
+          out[name].push([hour, mean, Math.sqrt(square / (n / 4) - mean * mean)]);
+        }
+        sky.dispose(); stage.scene.remove(mesh); mesh.material.dispose();
+      }
+      return out;
+    });
+    for (const [name, day] of Object.entries(days)) {
+      const midnight = day[0][1];
+      let lowest = Infinity;
+      for (const [hour, mean, spread] of day) {
+        assert.ok(mean > midnight - 2, `${name} at ${hour}: ${mean} of 255, against ${midnight} at midnight`);
+        assert.ok(mean > 15 && spread > 1, `${name} at ${hour}: ${mean}, give or take ${spread}, is too dark to see shapes in`);
+        if (hour < 12) continue;
+        assert.ok(mean < lowest + 4, `${name} grows lighter again at ${hour}: ${mean} after ${lowest}`);
+        lowest = Math.min(lowest, mean);
+      }
+      day.slice(1).forEach(([hour, mean], i) => assert.ok(Math.abs(mean - day[i][1]) < 12, `${name} jumps from ${day[i][1]} to ${mean} at ${hour}`));
+    }
+    assert.deepEqual(p.problems, []);
+  });
+
+  test("clouds: a picture drawn after every step is the one drawn once at the end", async (t) => {
+    const p = await bare(t);
+    const r = await p.run(() => {
+      const wind = makeAir({ seed: 2, ground, w0: 12 }).wind, sun = (t, out) => sunAt(12, out), make = () => makeClouds(stage, { wind, ground, sun, random: makeRandom(4) });
+      stage.scene.background = new THREE.Color(0.05, 0.12, 0.3);
+      const often = make();
+      for (let n = 0; n < 60 * 7; n++) { often.step(n / 60, 1 / 60); often.draw({ t: (n + 1) / 60, blend: 1, camera: stage.camera }); }
+      const a = photo(7, often);
+      often.dispose();
+      const once = make();
+      for (let n = 0; n < 60 * 7; n++) once.step(n / 60, 1 / 60);
+      const b = photo(7, once);
+      once.dispose();
+      return { apart: differ(a, b), there: differ(b, photo(7)) };
+    });
+    assert.ok(r.there > 1 && r.apart === 0, JSON.stringify(r));
+  });
+
   test("clouds: drawn, with depth and without, and their shade is on the ground under them", async (t) => {
     const p = await bare(t);
     const r = await p.run(() => {
@@ -165,6 +224,50 @@ describe("sky, clouds, grass and streamers, drawn", { skip: noChrome }, () => {
     assert.ok(r.most > 2 * r.least && r.most < 1.2, `leans from ${r.least} to ${r.most} rad`);
     assert.ok(r.bent > 0.02, `${r.bent}`);
     assert.deepEqual(p.problems, []);
+  });
+
+  test("grass: none where leaves would be red, half as much in the cold as in the green", async (t) => {
+    const p = await bare(t);
+    const r = await p.run(() => {
+      const wind = makeAir({ seed: 2, ground }).wind, count = {}, level = { ...ground, height: () => 20, gradX: () => 0, gradZ: () => 0 }, clear = photo(0);
+      for (const name of BIOME_NAMES) {
+        const grass = makeGrass(stage, { ground: level, wind, biome: biome(name), count: 1000, random: makeRandom(4) });
+        for (let n = 0; n < 30; n++) grass.step(n / 60, 1 / 60);
+        count[name] = [grass.count, differ(clear, photo(0.5, grass)) > 0];
+        grass.setOn(false); grass.setOn(true); grass.dispose();
+      }
+      return count;
+    });
+    assert.deepEqual(r, { beach: [1000, true], desert: [300, true], jungle: [1000, true], volcanic: [r.volcanic[0], true], arctic: [520, true], martian: [0, false] });
+    assert.ok(r.volcanic[0] >= 300);
+    assert.deepEqual(p.problems, []);
+  });
+
+  test("grass: it stands on the ground after an edit, and after a time off it asks the wind anew", async (t) => {
+    const p = await bare(t);
+    const r = await p.run(() => {
+      const wind = makeAir({ seed: 2, ground, w0: 6 }).wind, dug = { ...ground, version: 0 }, grass = makeGrass(stage, { ground: dug, wind, biome: biome("jungle"), count: 600, random: makeRandom(4) });
+      const m = new THREE.Matrix4(), off = () => { let most = 0; const mesh = stage.scene.getObjectByName("grass"); for (let i = 0; i < grass.count; i++) { mesh.getMatrixAt(i, m); most = Math.max(most, Math.abs(m.elements[13] + 0.08 - dug.height(m.elements[12], m.elements[14]))); } return most; };
+      const run = (from, steps) => { for (let n = 0; n < steps; n++) grass.step(from + n / 60, 1 / 60); };
+      run(0, 30);
+      const before = off();
+      dug.height = (x, z) => ground.height(x, z) - 5; dug.version++;
+      const unmoved = off();
+      run(0.5, 1);
+      const after = off();
+      grass.setOn(false);
+      dug.height = (x, z) => ground.height(x, z) + 3; dug.version++;
+      grass.setOn(true);
+      run(100, 24);
+      let worst = 0, changed = 0;
+      for (let i = 0; i < grass.count; i++) {
+        const a = grass.tuft(i, 100.4), w = (t) => wind(a.x, dug.height(a.x, a.z) + 1, a.z, t, []), b = w(100.4), old = w(0.5);
+        worst = Math.max(worst, Math.hypot(a.wind[0] - b[0], a.wind[1] - b[2])); changed = Math.max(changed, Math.hypot(old[0] - b[0], old[2] - b[2]));
+      }
+      return { before, unmoved, after, again: off(), worst, changed };
+    });
+    assert.ok(r.before < 1e-3 && r.unmoved > 4 && r.after < 1e-3 && r.again < 1e-3, JSON.stringify(r));
+    assert.ok(r.worst < 0.05 && r.changed > 0.5, JSON.stringify(r));
   });
 
   test("streamers: they move at the speed of the air", async (t) => {
