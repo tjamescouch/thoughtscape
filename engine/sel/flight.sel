@@ -1,0 +1,76 @@
+-- Things that fly through the shared wind: a cheap shell, pieces of something broken, and a drone.
+-- Compiled by engine/tools/compile_sel.py into engine/gen/flight.mjs and engine/gen/flight.glsl.mjs. The glider's sums
+-- are in glide.sel. v is a speed and w the wind along the same axis, in m/s; slip is how fast the air goes past.
+-- compile: range v -90 90
+-- compile: range w -20 20
+-- compile: range elevation 0.1 1.4
+-- compile: range bearing -3.2 3.2
+-- compile: range speed 30 240
+-- compile: range side -40 40
+-- compile: range slip 0 120
+-- compile: range drag 0 0.2
+-- compile: range dt 0.004 0.02
+-- compile: range push -1 1
+-- compile: range turn -1 1
+-- compile: range gust -4 4
+-- compile: range before -0.5 0.5
+-- compile: range normal -60 60
+-- compile: range rest 0 0.9
+
+g = 9.81
+
+-- ---- the simple shell ----
+-- integratePureSel3dArc of hair trigger's src/web/browser-arena.mjs, by the same author, MIT: unchanged. Drag is a
+-- share of the slip, not of its square, so it is a game's shell and no real one. The place moves first, with the speed
+-- it had, and the wind is that of the place it left.
+shell_dt = 0.058
+shell_drag = 0.036
+start_x(elevation, bearing, speed) = speed * cos(elevation) * cos(bearing)
+start_y(elevation, speed) = speed * sin(elevation)
+start_z(elevation, bearing, speed) = speed * cos(elevation) * sin(bearing)
+shell_level(v, w) = v + shell_drag * (w - v) * shell_dt
+shell_up(v, w) = v + (0.0 - g + shell_drag * (w - v)) * shell_dt
+
+-- what a shot is judged by, dx and dz being how far from the target it landed: hair trigger's, which would rather
+-- land close than fly slowly, and of two that land as close takes the slower
+aim_loss(dx, dz, speed) = dx^2 + dz^2 + 0.00045 * speed^2
+aim_low = 0.17453292519943295
+aim_high = 1.2566370614359172
+aim_slowest = 30
+aim_fastest = 240
+
+-- "the elevation, bearing and speed that land it on the target", for the shell that lands at its step n. wx, wy and wz
+-- are any wind, so check-flight.mjs, which has one, writes the choice out and solves it with sel:
+--   aim = @[u: [3]] aim_loss(px[n] - tx, pz[n] - tz, u[2])
+--     where
+--       px[k: 0..n] = px[k-1] + vx[k-1] * shell_dt, px[0] = sx
+--       vx[k: 0..n] = shell_level(vx[k-1], wx(px[k-1], py[k-1], pz[k-1])), vx[0] = start_x(u[0], u[1], u[2])
+--       and so on for y, with shell_up, and z
+
+-- ---- pieces ----
+-- Real drag: against the slip, by its square. drag is half the air's density times the piece's drag area over its mass,
+-- in 1/m. The slip over the step is the one the step ends with, so it settles where drag and weight balance, whatever
+-- the step, and never overshoots. pull is 0 on the level and -g upward.
+piece(v, w, pull, slip, drag, dt) = w + (v - w + pull * dt) / (1 + drag * slip * dt)
+-- the speed it falls at in the end, through still air
+piece_falls(drag) = sqrt(g / drag)
+-- What is left after it hits the ground, along the ground's normal and along the ground. rest is how much it bounces.
+-- Hair trigger's debris kept 0.58 of its level speed.
+bounce_off(normal, rest) = max(0.0 - normal, 0.0) * rest
+bounce_along(v) = 0.58 * v
+-- slower than this off the ground, in m/s, it stays where it is
+piece_stops = 0.5
+
+-- ---- the drone ----
+-- stepFpvDronePhysics of hair trigger's files/avatar/index.html, with its thrust at the ground at every height, and
+-- with the shared wind, which has gusts and rises over slopes, in place of gusts and lift of its own.
+drone_thrust = 68
+drone_level(v, w, push, dt) = v + (push * drone_thrust + (w - v) * 1.45 - v * 1.35) * dt
+drone_up(v, w, push, dt) = v + (push * drone_thrust * 0.72 + (w - v) * 1.25 - v * 1.35) * dt
+-- side is the wind across it, from its left to its right: it swings its nose into that wind, like a weathercock
+drone_turn(turn, side, dt) = (turn * 1.75 - side * 0.014) * dt
+drone_nose(push, gust) = min(max(0.32 * push - 0.035 * gust, -0.42), 0.42)
+drone_lean(push, gust) = min(max(0.36 * push - 0.042 * gust, -0.46), 0.46)
+drone_tilt(before, want, dt) = before + (want - before) * (1 - exp(-8 * dt))
+-- never lower than this over the ground, in metres
+drone_floor = 3.2
