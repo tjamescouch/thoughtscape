@@ -323,6 +323,7 @@ export function makeTerrainView(stage, ground, { biome, sun, shade, water } = {}
     return g;
   }
   const surface = new THREE.Mesh(tileOf(1), material);
+  surface.receiveShadow = true;                               // where the stage draws any
   surface.frustumCulled = false;                              // the tiles are looked at one by one instead
   group.add(surface);
 

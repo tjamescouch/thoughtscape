@@ -20,6 +20,7 @@ import { makeAir } from "../../engine/air.mjs";
 import { biome, BIOME_NAMES } from "../../engine/biomes.mjs";
 import { makeClouds } from "../../engine/clouds.mjs";
 import { makeGovernor } from "../../engine/governor.mjs";
+import { buildingSurface } from "../../engine/materials.mjs";
 import { makeRandom } from "../../engine/random.mjs";
 import { createSettingsPanel } from "../../engine/settings-panel.mjs";
 import { makeSky } from "../../engine/sky-draw.mjs";
@@ -70,12 +71,12 @@ world.add("sea picture", makeWaterView(stage, sea, { bed: seaBed(island, { size:
 // ---- what the blocks and the two that move are made of ----
 const paint = (hex, rough = 0.85) => new THREE.MeshStandardMaterial({ color: hex, roughness: rough });
 const box = (w, h, d, material, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material); m.position.set(x, y, z); return m; };
-const walls = [0xb9b2a4, 0xa9adad, 0xc2a78c].map((c) => paint(c)), glass = paint(0x33434d, 0.25), slab = paint(0x7d7b76), dark = paint(0x2a2f33, 0.6), red = paint(0xb8452f, 0.5);
+const faces = ["concrete", "glass", "block", "corrugated", "plate", "concrete"].map((kind, i) => buildingSurface(stage, kind, seed + i)), glass = paint(0x33434d, 0.25), slab = paint(0x7d7b76), dark = paint(0x2a2f33, 0.6), red = paint(0xb8452f, 0.5);
 blocks.forEach((b, i) => {
   const tall = b.top - b.y, g = new THREE.Group();
   g.position.set(b.x, b.y, b.z);
-  g.add(box(b.wide - 0.6, tall - 0.5, b.deep - 0.6, walls[i % 3], 0, (tall - 0.5) / 2, 0), box(b.wide, 0.6, b.deep, slab, 0, tall - 0.3, 0));
-  for (let y = tall - 3; y > 3; y -= 3.4) g.add(box(b.wide - 0.4, 1.3, b.deep - 3, glass, 0, y, 0), box(b.wide - 3, 1.3, b.deep - 0.4, glass, 0, y, 0));
+  g.add(box(b.wide - 0.6, tall - 0.5, b.deep - 0.6, faces[i], 0, (tall - 0.5) / 2, 0), box(b.wide, 0.6, b.deep, slab, 0, tall - 0.3, 0));
+  if (i !== 1) for (let y = tall - 3; y > 3; y -= 3.4) g.add(box(b.wide - 0.4, 1.3, b.deep - 3, glass, 0, y, 0), box(b.wide - 3, 1.3, b.deep - 0.4, glass, 0, y, 0));
   stage.scene.add(g);
 });
 const drone = new THREE.Group(), cart = new THREE.Group();
@@ -84,6 +85,7 @@ for (const [x, z] of [[1.1, 0], [-1.1, 0], [0, 1.1], [0, -1.1]]) { const m = new
 cart.add(box(3.6, 0.9, 1.8, red, 0, 0.9, 0), box(1.5, 0.9, 1.6, glass, 0.5, 1.7, 0));
 for (const [x, z] of [[1.2, 0.95], [1.2, -0.95], [-1.2, 0.95], [-1.2, -0.95]]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.3, 18).rotateX(Math.PI / 2), dark); m.position.set(x, 0.5, z); cart.add(m); }
 stage.scene.add(drone, cart);
+stage.scene.traverse((m) => { if (m.isMesh && m.parent.isGroup && m.material.isMeshStandardMaterial && m.parent.name !== "terrain") m.castShadow = m.receiveShadow = true; });
 
 // ---- where they are at a time: the drone round and over the blocks, the cart round them on the ground ----
 const flown = (t, out = []) => { const a = 0.09 * t, r = 74 + 10 * Math.sin(0.11 * t); out[0] = home[0] + r * Math.cos(a); out[2] = home[1] + r * Math.sin(a); out[1] = Math.max(best, island.height(...home)) + 34 + 6 * Math.sin(0.13 * t); return out; };
