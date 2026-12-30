@@ -42,6 +42,16 @@ test("its energy grows only by the air's rising, whatever it is told", () => {
   }
 });
 
+test("it feels the wind of the world's time, in flight and in what it looks ahead at", () => {
+  const rising = (x, y, z, t, out) => { out[0] = 0.01 * t; out[1] = 0.02 * t; out[2] = 0; return out; }, sinks = sinkRate(26, 0), start = () => ({ position: [0, 500, 0], heading: 0, bank: 0, airspeed: 26 });
+  const g = start(), t = 200;
+  for (let i = 0; i < 240; i++) stepGlider(g, t + i * dt, dt, { bank: 0, airspeed: 26 }, rising, flat);
+  // the wind's rise over 4 s from t is that of its middle
+  near(g.position[1] - 500, 4 * (0.02 * (t + 2) - sinks), 1e-6, "height after 4 s");
+  const look = lookAhead(start(), t, 0, 26, rising, flat);
+  near(look.energyHeight - energy(start()), 4 * (0.02 * (t + 2) - sinks), 1e-6, "energy height it sees 4 s ahead");
+});
+
 test("it turns to the right for a bank to the right, at g tan(bank) / v", () => {
   const g = { position: [0, 500, 0], heading: 0, bank: 0.6, airspeed: 30 };
   for (let i = 0; i < 60; i++) stepGlider(g, i * dt, dt, { bank: 0.6, airspeed: 30 }, blow(0, 0, 0), flat);

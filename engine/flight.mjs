@@ -6,20 +6,51 @@ const clamp = (v, low, high) => Math.min(high, Math.max(low, v));
 
 // ---- the simple shell ----
 const LONGEST = 120;                                         // seconds in the air
-const EARLIEST = 6;                                          // it cannot land in its first six steps, or it would where it starts
+const EARLIEST = 6;                                          // hair trigger does not look for the ground in the first six steps
+const LOOK = 0.5;                                             // metres along the path from one look at the ground to the next, or
+const STEEPEST = 8;                                          // this share of its height above the ground, if that is more
+const MUZZLE = [10, 1];                                      // in the first 10 m of those six steps, ground less than 1 m over it lets it out
 
-/** One flight. path, if given, gets a row t, x, y, z for every step. Gives where and when it lands, and its number of steps. */
+/** One flight, up to the first ground it meets. path, if given, gets a row t, x, y, z for every step. It gives where it lands, how many seconds after t, and in which step. */
 function fall([sx, sy, sz], t, elevation, bearing, speed, wind, ground, path) {
   let x = sx, y = sy, z = sz, vx = s.start_x(elevation, bearing, speed), vy = s.start_y(elevation, speed), vz = s.start_z(elevation, bearing, speed);
+  let n = 0, gone = 0, long = 0, dx = 0, dy = 0, dz = 0;     // the step, how far it had come before it, and the step itself
   const w = [0, 0, 0];
+  /** How far above the ground it is, part of the way through the step. */
+  const over = (part) => y + part * dy - ground.height(x + part * dx, z + part * dz) + (n <= EARLIEST && gone + part * long < MUZZLE[0] ? MUZZLE[1] : 0);
+  function land(part) {
+    const end = { x: x + part * dx, z: z + part * dz, n, after: n && (n - 1 + part) * s.shell_dt };
+    end.y = ground.height(end.x, end.z);
+    path?.push(t + end.after, end.x, end.y, end.z);
+    return end;
+  }
   path?.push(t, x, y, z);
-  for (let n = 1; n * s.shell_dt < LONGEST + s.shell_dt; n++) {
+  let above = over(0), next = Math.max(LOOK, above / STEEPEST);              // how far it is to the next look
+  if (above <= 0) return land(0);
+  for (n = 1; n * s.shell_dt < LONGEST + s.shell_dt; n++) {
     wind(x, y, z, t + (n - 1) * s.shell_dt, w);
-    x += vx * s.shell_dt; y += vy * s.shell_dt; z += vz * s.shell_dt;
+    dx = vx * s.shell_dt; dy = vy * s.shell_dt; dz = vz * s.shell_dt;
+    long = Math.hypot(dx, dy, dz);
+    let clear = 0, under = 0;                                // the last look above the ground, and the first one under it
+    for (; next < long && !under; next += Math.max(LOOK, above / STEEPEST)) {
+      above = over(next / long);
+      if (above > 0) clear = next / long; else under = next / long;
+    }
+    above = over(1);
+    // Hair trigger's shell lands where the step ends that it goes under in, and so does this one if it stays under until then.
+    let stays = n > EARLIEST && above <= 0;
+    if (under) for (let at = under * long + LOOK; stays && at < long; at += LOOK) stays = over(at / long) <= 0;
+    if (stays) return land(1);
+    // Anywhere else hair trigger's goes on through the ground, and this one stops where it meets it.
+    if (under || above <= 0) {
+      under ||= 1;
+      for (let i = 0; i < 40; i++) { const half = (clear + under) / 2; if (over(half) > 0) clear = half; else under = half; }
+      return land(under);
+    }
+    next = Math.max(LOOK, above / STEEPEST);
+    x += dx; y += dy; z += dz; gone += long;
     vx = s.shell_level(vx, w[0]); vy = s.shell_up(vy, w[1]); vz = s.shell_level(vz, w[2]);
-    const g = ground.height(x, z);
-    path?.push(t + n * s.shell_dt, x, Math.max(g, y), z);
-    if (n > EARLIEST && y <= g) return { x, y: g, z, n, low: g - y, sinking: -vy };
+    path?.push(t + n * s.shell_dt, x, n > EARLIEST ? y : Math.max(ground.height(x, z), y), z);
   }
   return null;
 }
@@ -27,20 +58,22 @@ function fall([sx, sy, sz], t, elevation, bearing, speed, wind, ground, path) {
 const finite = (what, ...values) => { for (const v of values.flat()) if (!Number.isFinite(v)) throw new TypeError(`${what} must be numbers, not ${v}`); };
 
 /**
- * Fly hair trigger's shell from start, [x, y, z], at the world time t. Angles in radians, speed in m/s. It gives
- * { hit, hitTime, path }: where it lands, [x, y, z], or null if it is still up after 120 s; the world time then; and rows
- * of t, x, y, z, one every 0.058 s, the last of them the hit. shellAt reads a path.
+ * Fly hair trigger's shell from start, [x, y, z], at the world time t, up to the first ground it meets. Angles in radians,
+ * speed in m/s. It gives { hit, hitTime, path }: where it lands, [x, y, z], or null if it is still up after 120 s; the
+ * world time then; and rows of t, x, y, z, one every 0.058 s and the last of them the hit, which may come sooner. shellAt
+ * reads a path.
  */
 export function flyShell(start, t, { elevation, bearing, speed }, wind, ground) {
   finite("a shell's start, time, elevation, bearing and speed", start, t, elevation, bearing, speed);
   const rows = [], end = fall(start, t, elevation, bearing, speed, wind, ground, rows);
-  return { hit: end && [end.x, end.y, end.z], hitTime: end && t + end.n * s.shell_dt, path: Float64Array.from(rows) };
+  return { hit: end && [end.x, end.y, end.z], hitTime: end && t + end.after, path: Float64Array.from(rows) };
 }
 
 /** Where the shell of a path is at the world time t, in out: at its start before it is fired, and at its end after. */
 export function shellAt(path, t, out = []) {
-  const last = path.length / 4 - 1, k = clamp((t - path[0]) / s.shell_dt, 0, last), i = Math.min(Math.floor(k), Math.max(0, last - 1)), part = k - i;
-  for (let j = 0; j < 3; j++) out[j] = last ? path[4 * i + 1 + j] + part * (path[4 * i + 5 + j] - path[4 * i + 1 + j]) : path[1 + j];
+  const last = path.length / 4 - 1, i = 4 * clamp(Math.floor((t - path[0]) / s.shell_dt), 0, last - 1), from = path[i], to = path[i + 4];
+  const part = to > from ? clamp((t - from) / (to - from), 0, 1) : 1;
+  for (let j = 1; j < 4; j++) out[j - 1] = part < 1 ? path[i + j] + part * (path[i + 4 + j] - path[i + j]) : path[i + 4 + j];
   return out;
 }
 
@@ -148,6 +181,39 @@ function solve3(m, v) {
 }
 
 // ---- pieces ----
+const BOUNCES = 20;                                          // the most in one step; after that it waits for the next
+
+/** Fly one piece for dt in the wind w. Each time it meets the ground it bounces, there and then, and flies on for what is left. */
+function fly({ position: p, velocity: v, dragPerMass, bounce, landed }, i, k, dt, w, ground) {
+  for (let left = dt, n = 0; left > 0 && n < BOUNCES; n++) {
+    const x = p[k], y = p[k + 1], z = p[k + 2], vx = v[k], vy = v[k + 1], vz = v[k + 2], slip = Math.hypot(vx - w[0], vy - w[1], vz - w[2]), drag = dragPerMass[i];
+    // Drag is taken from the speed half way through what is left, so in still air it can only take energy away.
+    const pull = (v, w, g) => (s.piece(v, w, g, slip, drag, left / 2) - v) / (left / 2), ax = pull(vx, w[0], 0), ay = pull(vy, w[1], -s.g), az = pull(vz, w[2], 0);
+    const over = (h) => y + (vy + ay * h / 2) * h - ground.height(x + (vx + ax * h / 2) * h, z + (vz + az * h / 2) * h);
+    let h = left;
+    const hits = over(h) <= 0;
+    if (hits) {
+      let low = 0;                                           // the moment it meets the ground, from above
+      for (let j = 0; j < 40; j++) { const half = (low + h) / 2; if (over(half) > 0) low = half; else h = half; }
+      h = low;
+    }
+    p[k] = x + (vx + ax * h / 2) * h; p[k + 1] = y + (vy + ay * h / 2) * h; p[k + 2] = z + (vz + az * h / 2) * h;
+    v[k] = vx + ax * h; v[k + 1] = vy + ay * h; v[k + 2] = vz + az * h;
+    left -= h;
+    if (!hits) return;
+
+    p[k + 1] = ground.height(p[k], p[k + 2]);
+    let ux = -ground.gradX(p[k], p[k + 2]), uz = -ground.gradZ(p[k], p[k + 2]);
+    const long = Math.sqrt(ux * ux + 1 + uz * uz), uy = 1 / long;
+    ux /= long; uz /= long;
+    const into = v[k] * ux + v[k + 1] * uy + v[k + 2] * uz, off = s.bounce_off(into, bounce[i]);
+    if (off < s.piece_stops) { v[k] = v[k + 1] = v[k + 2] = 0; landed[i] = 1; return; }
+    v[k] = s.bounce_along(v[k] - into * ux) + off * ux;
+    v[k + 1] = s.bounce_along(v[k + 1] - into * uy) + off * uy;
+    v[k + 2] = s.bounce_along(v[k + 2] - into * uz) + off * uz;
+  }
+}
+
 /**
  * Fly pieces for dt, in place: { count, position, velocity, dragPerMass, bounce, landed }, flat arrays with three
  * numbers a piece for the first two and one for the rest. dragPerMass is half the air's density times the piece's drag
@@ -158,26 +224,10 @@ export function stepPieces(pieces, t, dt, wind, ground) {
   const { count, position: p, velocity: v, dragPerMass, bounce, landed } = pieces, w = [0, 0, 0];
   for (let i = 0, k = 0; i < count; i++, k += 3) {
     if (landed[i]) continue;
-    const x = p[k], y = p[k + 1], z = p[k + 2];
-    wind(x, y, z, t, w);
-    const slip = Math.hypot(v[k] - w[0], v[k + 1] - w[1], v[k + 2] - w[2]), drag = dragPerMass[i];
-    // the slip the step ends with, near enough: gravity adds to it, and drag takes from it
-    const vx = s.piece(v[k], w[0], 0, slip, drag, dt), vy = s.piece(v[k + 1], w[1], -s.g, slip, drag, dt), vz = s.piece(v[k + 2], w[2], 0, slip, drag, dt);
-    const nx = x + (v[k] + vx) / 2 * dt, ny = y + (v[k + 1] + vy) / 2 * dt, nz = z + (v[k + 2] + vz) / 2 * dt, under = ny - ground.height(nx, nz);
-    v[k] = vx; v[k + 1] = vy; v[k + 2] = vz;
-    if (under > 0) { p[k] = nx; p[k + 1] = ny; p[k + 2] = nz; continue; }
-
-    // it meets the ground on the way, and is there at the end of the step
-    const over = y - ground.height(x, z), part = over > 0 ? over / (over - under) : 0;
-    p[k] = x + part * (nx - x); p[k + 2] = z + part * (nz - z); p[k + 1] = ground.height(p[k], p[k + 2]);
-    let ux = -ground.gradX(p[k], p[k + 2]), uz = -ground.gradZ(p[k], p[k + 2]);
-    const long = Math.sqrt(ux * ux + 1 + uz * uz), uy = 1 / long;
-    ux /= long; uz /= long;
-    const into = vx * ux + vy * uy + vz * uz, off = s.bounce_off(into, bounce[i]);
-    if (off < s.piece_stops) { v[k] = v[k + 1] = v[k + 2] = 0; landed[i] = 1; continue; }
-    v[k] = s.bounce_along(vx - into * ux) + off * ux;
-    v[k + 1] = s.bounce_along(vy - into * uy) + off * uy;
-    v[k + 2] = s.bounce_along(vz - into * uz) + off * uz;
+    const x = p[k], z = p[k + 2], g = ground.height(x, z);
+    if (p[k + 1] < g) p[k + 1] = g;                          // the ground has risen, or it was put there
+    wind(x, p[k + 1], z, t, w);
+    fly(pieces, i, k, dt, w, ground);
   }
   return pieces;
 }

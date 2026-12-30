@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { aimShell, flyShell, shellAt, stepDrone, stepPieces } from "../flight.mjs";
 import { makeRandom } from "../random.mjs";
 import { makeBreeze, makeHills } from "../../examples/hills.mjs";
+import { makeIsland } from "../terrain.mjs";
 import { SHOTS } from "./shots.mjs";
 
 const flat = { height: () => 0, gradX: () => 0, gradZ: () => 0, version: 0 };
@@ -10,32 +11,93 @@ const blow = (x, y, z) => (px, py, pz, t, out) => { out[0] = x; out[1] = y; out[
 const still = blow(0, 0, 0);
 const near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a} and ${b} are more than ${by} apart`);
 
-// integratePureSel3dArc of hair trigger's src/web/browser-arena.mjs, MIT, less its rounding and with the ground and wind handed in
+// integratePureSel3dArc of hair trigger's src/web/browser-arena.mjs, MIT, less its rounding and with the ground and wind
+// handed in. through says where, looking every 5 cm, its path went into the ground before the step it lands in, or came
+// out of it again in that step. In the first 10 m of its first six steps, less than 1 m under the ground is still the muzzle.
 function hairTrigger(sx, sy, sz, elDeg, azDeg, speed, wind, hAt) {
   const el = (elDeg * Math.PI) / 180, az = (azDeg * Math.PI) / 180, H = 440, dt = 0.058, drag = 0.036, g = 9.81;
-  let px = sx, py = sy, pz = sz, vx = speed * Math.cos(el) * Math.cos(az), vy = speed * Math.sin(el), vz = speed * Math.cos(el) * Math.sin(az);
+  let px = sx, py = sy, pz = sz, vx = speed * Math.cos(el) * Math.cos(az), vy = speed * Math.sin(el), vz = speed * Math.cos(el) * Math.sin(az), through = null, gone = 0;
   for (let t = 1; t <= H; t++) {
-    const [wx, wy, wz] = wind(px, py, pz, 0, []);
+    const [wx, wy, wz] = wind(px, py, pz, 0, []), from = [px, py, pz];
     px += vx * dt; py += vy * dt; pz += vz * dt;
+    const long = Math.hypot(px - from[0], py - from[1], pz - from[2]);
+    let into = null;
+    for (let n = Math.ceil(long / 0.05), i = 1; i <= n; i++) {
+      const at = [px, py, pz].map((v, k) => from[k] + (v - from[k]) * i / n), under = at[1] <= hAt(at[0], at[2]) - (t <= 6 && gone + long * i / n < 10 ? 1 : 0);
+      if (under) into ??= [at[0], hAt(at[0], at[2]), at[2]];
+      if (into && (!under || (i === n && t <= 6))) through ??= into;
+    }
+    gone += long;
     vx += drag * (wx - vx) * dt; vy += (-g + drag * (wy - vy)) * dt; vz += drag * (wz - vz) * dt;
     const gh = hAt(px, pz);
-    if (t > 6 && py <= gh) return [px, gh, pz];
+    if (t > 6 && py <= gh) return { hit: [px, gh, pz], through };
   }
-  return null;
+  return { hit: null, through };
 }
+const degrees = Math.PI / 180, apart = (a, b) => Math.hypot(...a.map((v, k) => v - b[k]));
 
-test("the shell lands within a millimetre of hair trigger's own, over hills, craters and wind", () => {
+test("the shell lands within a millimetre of hair trigger's own, over hills, craters and wind, and stops where hair trigger's goes through ground", () => {
   const random = makeRandom(3);
-  let compared = 0;
-  for (let i = 0; i < 120; i++) {
+  let same = 0, stopped = 0;
+  for (let i = 0; i < 240; i++) {
     const ground = makeHills({ seed: i % 8, craters: i % 2 ? [{ x: 0, z: 0, radius: 20, depth: 8 }] : [] }), { wind } = makeBreeze({ ground, w0: random.range(-15, 15), wz0: random.range(-9, 9), gusts: 0 });
-    const x = random.range(-400, 400), z = random.range(-400, 400), start = [x, ground.height(x, z) + 3, z], el = random.range(12, 70), az = random.range(-180, 180), speed = random.range(35, 170);
-    const theirs = hairTrigger(...start, el, az, speed, wind, ground.height), mine = flyShell(start, 0, { elevation: el * Math.PI / 180, bearing: az * Math.PI / 180, speed }, wind, ground);
-    if (!theirs) continue;
-    compared++;
-    assert.ok(Math.hypot(...theirs.map((v, k) => v - mine.hit[k])) < 0.001, `shot ${i}: ${theirs} and ${mine.hit}`);
+    const x = random.range(-400, 400), z = random.range(-400, 400), start = [x, ground.height(x, z) + 3, z], el = random.range(i % 3 ? 12 : 1, 70), az = random.range(-180, 180), speed = random.range(35, 170);
+    const { hit, through } = hairTrigger(...start, el, az, speed, wind, ground.height), mine = flyShell(start, 0, { elevation: el * degrees, bearing: az * degrees, speed }, wind, ground);
+    if (through) { stopped++; assert.ok(apart(through, mine.hit) < 0.5, `shot ${i} meets the ground at ${through} and stops at ${mine.hit}`); }
+    else if (hit) { same++; assert.ok(apart(hit, mine.hit) < 0.001, `shot ${i}: ${hit} and ${mine.hit}`); }
   }
-  assert.ok(compared > 100);
+  assert.ok(same > 180 && stopped >= 5, `${same} the same and ${stopped} stopped`);
+});
+
+// ---- ground in the way ----
+/** A straight ridge 40 m high, 5 m to either side of x = 300: a tent, whose sides rise 8 m a metre. */
+const ridge = { height: (x) => Math.max(0, 40 * (1 - Math.abs(x - 300) / 5)), gradX: (x) => (Math.abs(x - 300) < 5 ? (x < 300 ? 8 : -8) : 0), gradZ: () => 0, version: 0 };
+
+test("no shell goes through a ridge narrower than one of its steps", () => {
+  let hits = 0;
+  for (let i = 0; i < 200; i++) {
+    const elevation = 0.02 + 0.0009 * i, { hit, hitTime, path } = flyShell([0, 3, 0], 7, { elevation, bearing: 0, speed: 200 }, still, ridge);
+    // where the path of the same shell over bare ground is at the ridge's middle
+    const bare = flyShell([0, 3, 0], 7, { elevation, bearing: 0, speed: 200 }, still, flat).path;
+    let over = -1;
+    for (let k = 4; k < bare.length; k += 4) if (bare[k - 3] < 300 && bare[k + 1] >= 300) over = bare[k - 2] + (300 - bare[k - 3]) / (bare[k + 1] - bare[k - 3]) * (bare[k + 2] - bare[k - 2]);
+    if (over >= 0 && over < 38) {
+      hits++;
+      // it meets the near side, or lands where its step ends inside the ridge, as hair trigger's does; never beyond
+      assert.ok(hit[0] >= 294.9 && hit[0] <= 305, `at ${elevation} it passes ${over} m up and lands at x = ${hit[0]}`);
+      near(hit[1], ridge.height(hit[0]), 1e-9, "it lies on the ridge");
+      assert.deepEqual([...path.slice(-4)], [hitTime, ...hit]);
+      assert.deepEqual(shellAt(path, hitTime), hit);
+      const step = path.slice(-8);
+      assert.deepEqual(shellAt(path, (step[0] + step[4]) / 2).map((v) => v.toFixed(6)), [1, 2, 3].map((k) => ((step[k] + step[k + 4]) / 2).toFixed(6)));
+    }
+  }
+  assert.ok(hits > 100, `${hits} shots reach the ridge`);
+});
+
+test("a shell stops at a hill in its first steps, on the island", () => {
+  const island = makeIsland({ seed: 31337 }), start = [-268.57, 22.71, 568.28], shot = { elevation: 0.3512, bearing: 2.2816, speed: 234.2 };
+  const { hit, hitTime } = flyShell(start, 0, shot, still, island), { through } = hairTrigger(...start, shot.elevation / degrees, shot.bearing / degrees, shot.speed, still, island.height);
+  assert.ok(through && apart(through, start) < 100);
+  assert.ok(hitTime < 0.4, `it lands after ${hitTime} s`);
+  assert.ok(apart(through, hit) < 0.5, `it meets the ground at ${through} and stops at ${hit}`);
+});
+
+test("a muzzle just above or slightly in a slope lets its shell out, and one aimed into the hill does not", () => {
+  const slope = { height: (x) => 0.5 * x, gradX: () => 0.5, gradZ: () => 0, version: 0 }, uphill = Math.atan(0.5);
+  for (const speed of [30, 90, 240]) for (const up of [0.3, 0.01, 0, -0.3, -0.8]) {
+    const fired = (elevation) => flyShell([20, 10 + up, 5], 2, { elevation, bearing: 0, speed }, still, slope);
+    const out = fired(uphill + 0.25), into = fired(uphill - 0.3);
+    assert.ok(out.hitTime - 2 > 0.4 && apart(out.hit, [20, 10, 5]) > 20, `${up} m from the slope at ${speed} m/s it lands after ${out.hitTime - 2} s at ${out.hit}`);
+    assert.ok(apart(into.hit, [20, 10, 5]) < 12, `aimed into the hill at ${speed} m/s it gets to ${into.hit}`);
+  }
+  const deep = flyShell([20, 5, 5], 2, { elevation: 1, bearing: 0, speed: 90 }, still, slope);
+  assert.deepEqual([deep.hit, deep.hitTime], [[20, 10, 5], 2]);
+});
+
+test("aimShell goes over what is in the way", () => {
+  const start = [0, 3, 0], target = [420, 0, 0], aim = aimShell(start, 0, target, still, ridge), { hit } = flyShell(start, 0, aim, still, ridge);
+  assert.ok(aim.miss <= 0.01 && apart(hit, target) <= 0.01, `it misses by ${aim.miss} m`);
 });
 
 test("a shell's path starts at the start, ends at the hit, and is read by world time", () => {
@@ -106,6 +168,35 @@ test("pieces bounce, come to rest on the ground and stay there", () => {
   const rest = p.position.slice();
   stepPieces(p, 99, 1 / 60, wind, ground);
   assert.deepEqual(p.position, rest);
+});
+
+test("a piece comes off a slope mirrored about its normal, whichever way the slope faces", () => {
+  for (const [gx, gz] of [[0.6, 0], [-0.6, 0], [0, 0.6], [0.4, -0.7]]) {
+    const slope = { height: (x, z) => gx * x + gz * z, gradX: () => gx, gradZ: () => gz, version: 0 }, long = Math.hypot(gx, 1, gz), up = [-gx / long, 1 / long, -gz / long];
+    const p = pieces(1, { position: new Float64Array([0, 0.05, 0]), velocity: new Float64Array([1, -20, 2]), dragPerMass: new Float64Array(1), bounce: new Float64Array([0.5]) });
+    stepPieces(p, 0, 1 / 60, still, slope);
+    // gravity changes it by at most 0.17 m/s in the step
+    const into = up[0] - 20 * up[1] + 2 * up[2], want = [1, -20, 2].map((v, k) => 0.58 * (v - into * up[k]) - 0.5 * into * up[k]);
+    want.forEach((v, k) => near(p.velocity[k], v, 0.2, `slope ${gx}, ${gz}, axis ${k}`));
+  }
+});
+
+test("bouncing pieces never gain energy in still air, and all come to rest, however bouncy", () => {
+  const hills = makeHills({ seed: 4 });
+  for (const ground of [flat, hills]) for (const drag of [0, 0.02, 0.5]) {
+    const n = 280, random = makeRandom(12), p = pieces(n, { dragPerMass: new Float64Array(n).fill(drag), bounce: Float64Array.from({ length: n }, (_, i) => 0.9 * (i % 10) / 9) });
+    for (let i = 0; i < n; i++) {
+      const x = ground === flat ? 0 : random.range(-300, 300), z = ground === flat ? 0 : random.range(-300, 300);
+      p.position.set([x, ground.height(x, z) + 1 + 27 * Math.floor(i / 10) / 27, z], 3 * i);
+      if (ground !== flat) p.velocity.set([random.range(-15, 15), random.range(-5, 20), random.range(-15, 15)], 3 * i);
+    }
+    const energy = (i) => 9.81 * p.position[3 * i + 1] + 0.5 * (p.velocity[3 * i] ** 2 + p.velocity[3 * i + 1] ** 2 + p.velocity[3 * i + 2] ** 2), before = Float64Array.from({ length: n }, (_, i) => energy(i));
+    for (let k = 0; k < 60 * 90; k++) {
+      stepPieces(p, k / 60, 1 / 60, still, ground);
+      for (let i = 0; i < n; i++) { const e = energy(i); assert.ok(e <= before[i] + 1e-9, `piece ${i}, bounce ${p.bounce[i]}, gains ${e - before[i]} J/kg in step ${k}`); before[i] = e; }
+    }
+    for (let i = 0; i < n; i++) assert.ok(p.landed[i], `piece ${i}, bounce ${p.bounce[i]}, still moves after 90 s`);
+  }
 });
 
 // stepFpvDronePhysics of hair trigger's files/avatar/index.html, MIT, in a wind without gusts and with its thrust at the

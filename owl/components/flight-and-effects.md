@@ -9,9 +9,9 @@ things that fly through the shared wind, from a shell to a glider, and the light
 
 ## capabilities
 
-- fly a shell with simple drag and wind, exactly as hair trigger does now, for games that want it cheap
+- fly a shell with simple drag and wind, by hair trigger's own formula and step, for games that want it cheap. it stops at the first ground it meets, where hair trigger's can go through a hill
 - choose elevation, bearing and speed to land on a target, by `@`, without stalling the page
-- break something into pieces that fall and settle at the speed of the wind around them. drag grows as the square of the slip. a piece bounces off the ground, and lies still once it comes off it slower than `0.5 m/s`
+- break something into pieces that fall and settle at the speed of the wind around them. drag grows as the square of the slip. a piece bounces at the moment it meets the ground, with the speed it has then, and flies on for the rest of the step; it lies still once it comes off slower than `0.5 m/s`
 - fly a drone with thrust, drag, wind and gusts. in a steady wind it flies as hair trigger's does near the ground. three things differ: its thrust does not grow with height, its gusts and slope lift are the shared wind's and not its own, and it has no edge of the map or ceiling
 - fly a glider on wind alone, with lift, drag and a sinking speed that depend on its airspeed and bank. it takes on a new airspeed at `3 m/s²` and a new bank at `0.8 rad/s`; speeding up costs height and slowing down gives it back
 - choose a glider's next bank and airspeed by `@`, every frame, to have the most energy height a few seconds later [partial: it runs every frame, but see the invariants for how close it comes and how long it takes]
@@ -21,7 +21,7 @@ things that fly through the shared wind, from a shell to a glider, and the light
 
 exposes:
 - `engine/sel/flight.sel`, `engine/sel/glide.sel` and their generated modules
-- `engine/flight.mjs`: `flyShell(start, t, { elevation, bearing, speed }, wind, ground)` gives `{ hit, hitTime, path }`: `hit` is `[x, y, z]`, or null after `120 s` in the air, `hitTime` is in world time, and `path` is a `Float64Array` of rows `t, x, y, z`, one every `0.058 s`, the last the hit. `shellAt(path, t, out)` gives where on it the shell is at a world time
+- `engine/flight.mjs`: `flyShell(start, t, { elevation, bearing, speed }, wind, ground)` gives `{ hit, hitTime, path }`: `hit` is `[x, y, z]`, or null after `120 s` in the air, `hitTime` is in world time, and `path` is a `Float64Array` of rows `t, x, y, z`, one every `0.058 s`, the last the hit, which may come sooner. `shellAt(path, t, out)` gives where on it the shell is at a world time
 - also: `aimShell(start, t, target, wind, ground)` gives `{ elevation, bearing, speed, miss }`, `miss` in metres on the level. the shell lands on the ground, so the target's height is not used
 - also: `stepPieces(pieces, t, dt, wind, ground)` changes `pieces` in place: `{ count, position, velocity, dragPerMass, bounce, landed }`, flat arrays with three numbers a piece for the first two and one for the rest. `dragPerMass` is in 1/m, half the air's density times drag area over mass; `bounce` is the share of its speed into the ground it comes back with; `landed` is `0` or `1`
 - also: `stepDrone(drone, t, dt, { pitch, roll, yaw, throttle }, wind, ground)` changes `drone` in place: `{ position, velocity, heading, pitch, roll }`. what it is told goes from `-1` to `1`: pitch above `0` lifts the nose and drives it back, roll and yaw above `0` go right, throttle above `0` goes up
@@ -39,7 +39,11 @@ depends on:
 
 ## invariants
 
-- the simple shell lands within `1 mm` of hair trigger's present answer for the same shot, wind and ground, compared before hair trigger rounds its path to `1 cm`
+- the simple shell lands within `1 mm` of hair trigger's present answer for the same shot, wind and ground wherever hair trigger's own path does not go through ground, compared before hair trigger rounds its path to `1 cm`; elsewhere it stops at the ground
+- a shell stops at the first ground it meets, from the start on. it looks at the ground every `0.5 m` along its path, or every eighth of its height above the ground if that is more, and at the end of every step. what it can still miss: anything it would be inside for less than `0.5 m` of its path, such as the last `2 m` of a crest with sides of 8 to 1, and, from higher up, ground that rises more steeply than 8 to 1, such as a pillar or a thin wall
+- a muzzle may be just above a slope or up to `1 m` inside it: over the first `10 m` of its first six steps a shell passes through ground less than `1 m` above it. one that starts deeper lands where it starts
+- the shell's drag grows with the slip and not its square, and its step is `0.058 s`, so it is about `2 to 3 m` off the exact curve of its own formula after `8 s`. that is by design, as hair trigger does
+- in still air a piece never gains energy, for any `bounce` from `0` to `0.9`, and all come to rest: dropped from up to `28 m` without drag, within `45 s`. pieces look at the ground at the end of each step, so a fast one can go through something thinner than its step
 - a shell is drawn where and when it was computed to be [not-implemented: hair trigger always draws it over 5.2 s]
 - the pieces drawn are the pieces that land: same count, same places [not-implemented: hair trigger's differ]
 - in steady wind a falling piece ends up moving level at the speed of the wind, and every piece falls under `9.81 m/s²`
