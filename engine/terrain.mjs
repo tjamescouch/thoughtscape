@@ -5,9 +5,11 @@ import { crater, crater_gx, crater_gz, height, height_gx, height_gz } from "./ge
 const number = (what, v) => { if (!Number.isFinite(v)) throw new TypeError(`${what} must be a number, not ${v}`); return v; };
 const above0 = (what, v) => { if (!(number(what, v) > 0)) throw new RangeError(`${what} must be above 0, not ${v}`); return v; };
 
+export const EVERYWHERE = [-Infinity, -Infinity, Infinity, Infinity];
+
 /**
  * What changed, and when. Every ground here has one, so that whoever copies the ground need only copy what is new.
- * since(version) gives [x0, z0, x1, z1], a square around all that changed after that version, or null for nothing.
+ * since(version) gives the places that changed after that version, each [x0, z0, x1, z1]; anywhere else is as it was.
  */
 export function changeLog(keep = 32) {
   const log = [];
@@ -20,9 +22,8 @@ export function changeLog(keep = 32) {
       version++;
     },
     since(seen) {
-      if (seen >= version) return null;
-      if (!(version - seen <= log.length)) return [-Infinity, -Infinity, Infinity, Infinity];    // too long ago to say
-      return log.slice(seen - version).reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]);
+      if (seen >= version) return [];
+      return version - seen <= log.length ? log.slice(seen - version) : [EVERYWHERE];            // or it was too long ago to say
     },
   };
 }
@@ -129,9 +130,9 @@ export function seaBed(ground, { size, cells }) {
     /** Sample again whatever changed since the last time. Says whether anything had. */
     refresh() {
       if (ground.version === version) return false;
-      const all = [-Infinity, -Infinity, Infinity, Infinity], [x0, z0, x1, z1] = (Number.isNaN(version) ? null : ground.changedSince?.(version)) ?? all;
-      const first = (v) => Math.max(0, Math.ceil((v + size / 2) / wide - 0.5)), end = (v) => Math.min(cells - 1, Math.floor((v + size / 2) / wide - 0.5));
-      for (let j = first(z0); j <= end(z1); j++) for (let i = first(x0); i <= end(x1); i++) heights[j * cells + i] = ground.height(at(i), at(j));
+      const places = (Number.isNaN(version) ? null : ground.changedSince?.(version)) ?? [EVERYWHERE];
+      const first = (v) => Math.max(0, Math.ceil((v + size / 2) / wide - 0.5)), last = (v) => Math.min(cells - 1, Math.floor((v + size / 2) / wide - 0.5));
+      for (const [x0, z0, x1, z1] of places) for (let j = first(z0); j <= last(z1); j++) for (let i = first(x0); i <= last(x1); i++) heights[j * cells + i] = ground.height(at(i), at(j));
       version = ground.version;
       return true;
     },
