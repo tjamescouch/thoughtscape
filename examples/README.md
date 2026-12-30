@@ -11,7 +11,7 @@ constraints. Change one English word in the spec and the sign in the sel flips, 
 somewhere else. It also shows the engine's three fields together: the height map under it, the 3D
 wind it reads, and the cloud field overhead.
 
-[Its spec](kite/product.md) · [the sel](kite/kite.sel) · [run it](#running-one)
+[Its spec](../owl/components/kite-selection-world.md) · [the sel](kite/kite.sel) · [run it](#running-one)
 
 | | |
 | :---: | :---: |

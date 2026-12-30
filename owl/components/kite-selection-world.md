@@ -42,6 +42,8 @@ depends on:
 - per-step kite displacement never exceeds `11 m/s * dt` plus the distance the player hand walked during that step. the string runs only as fast as the kite can fly with it: a taut one reels in at `11 m/s`, and one let out from under `10.3 m` waits for the kite to climb
 - given the same starting position, inputs and time steps, the flight trajectory is bit-for-bit identical across runs
 - the hill drawn is the engine's height map; the land past the field, the haze, the turf's grain and the sky are only drawing
+- the wind that reaches each part of the sail lifts that part [partial: the whole sail ripples by one wind speed, the one at the kite's middle]
+- how the sail ripples and how many blades of grass there are are drawing choices. the wind they follow is the engine's
 - flipping `want` from `+1` (`strongest`) to `-1` (`calmest`) moves the kite by `> 10 m` into calmer air (`> 1 m/s` lower wind speed)
 - the browser's constrained `@` search finds wind at least as good (within `1e-3 m/s`) as `sel run ... via lbfgs seeds 0..9` on all five configurations of `check.mjs`, both answers within the string and clear of the ground to `1e-6 m`
 - the page is smooth on a laptop, the author's own MacBook Air, tested at <https://tjamescouch.github.io/thoughtscape/examples/kite/?speed> [partial: not yet measured there, and its model is not yet known. the author's desktop, an M3 Ultra, holds `60` in headless Chrome at `1280 x 800`, and draws about `170` with the display's limit lifted]. smooth is `58` frames a second or more, `60` on most screens, with no more than `1%` of frames over `33 ms`
