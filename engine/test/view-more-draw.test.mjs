@@ -136,14 +136,14 @@ describe("binoculars, surfaces, shadows and a headset", { skip: noChrome }, () =
       const hand = (x, y, z, pinch) => ({ wrist: [x, y, z], "index-finger-tip": [x, y + 0.1, z - 0.1], "thumb-tip": [x + (pinch ? 0.01 : 0.08), y + 0.1, z - 0.1] });
       const h = headset.head.y - 0.4, from = stage.camera.position.clone(), way = stage.camera.getWorldDirection(from.clone());
       headset.hands = { left: hand(-0.2, h, -0.3, true) }; show(3);
-      headset.hands = { left: hand(-0.2, h, -0.55, true) }; show(144);
+      headset.hands = { left: hand(-0.2, h, -0.55, true) }; for (let i = 0; i < 30; i++) headset.show(1 / 15);
       const went = stage.camera.position.clone().sub(from), flat = way.clone().setY(0).normalize();
       const ahead = went.dot(flat), side = Math.abs(went.x * flat.z - went.z * flat.x), rose = Math.abs(went.y);
       // the right hand pinches and sinks, for long
       headset.hands = { right: hand(0.2, h, -0.3, true) }; show(3);
       headset.hands = { right: hand(0.2, h - 0.3, -0.3, true) };
       let low = Infinity, beneath = 0;
-      for (let i = 0; i < 2200; i++) { headset.show(); const c = stage.camera.position, over = c.y - Math.max(solid.height(c.x, c.z), sea.surface(c.x, c.z)); low = Math.min(low, over); if (over < 0) beneath++; }
+      for (let i = 0; i < 480; i++) { headset.show(1 / 15); const c = stage.camera.position, over = c.y - Math.max(solid.height(c.x, c.z), sea.surface(c.x, c.z)); low = Math.min(low, over); if (over < 0) beneath++; }
       headset.lost = true; show(10); headset.lost = false;
       headset.hands = {}; show(80);
       const rest = stage.camera.position.clone(); show(72);
