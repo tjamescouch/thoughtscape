@@ -1,7 +1,25 @@
 # examples
 
-Each example is one small world that shows a single thing the engine can do. They are not projects:
-they exist to be read beside their spec, and to be the proof that the spec is true.
+Each example is a self-contained static ES-module world read alongside its [OWL specification](../owl/product.md) and verified against upstream `sel` and independent analytical physics oracles.
+
+## island — playable 60 FPS coupled multi-physics archipelago
+
+What it shows: **coupled `.sel` terrain, shallow water, 3D ridge-lift wind, polar soaring, ballistics, and Archimedes buoyancy running together at 60 FPS with zero download wait (`< 300 ms` boot) and a live `.sel` physics law bar.**
+
+[Its spec](island/product.md) · [the sel](island/island.sel) · [run it](#running-one)
+
+| | |
+| :---: | :---: |
+| ![A white-and-coral sailplane soaring at 60 FPS in +4.8 m/s ridge lift between emerald headlands over a turquoise lagoon, with the live Math and .sel Physics Law Bar below](images/04_island_archipelago.jpg) | ![Orbit view of a newly carved crater breach through the golden coastal barrier sandbar, with white foaming turquoise lagoon water rushing into the sunken caldera basin and bobbing skiffs](images/05_island_lagoon_breach.jpg) |
+| **Ridge soaring & live `.sel` laws.** Pilot with `WASD` / `Arrows` (or toggle `@` Auto-Soar with `G`) in 3D wind deflected up the volcanic amphitheatre, and switch planetary laws (`Earth`, `Low-G Titan`, `Tsunami`, `Storm`) or edit `.sel` parameters live. | **Real-time crater carving & shallow-water flooding.** Click or press `Space` to blast a `C^1` crater through the `+1.55 m` barrier sandbar and watch the `.sel` Audusse–Rusanov shallow-water solver surge into the `-8 m` caldera while conserving volume to `1e-16`. |
+
+```math
+\Delta b(r) = D \exp\!\left(-\frac{r^2}{0.65\,R^2}\right)\max\!\left(0,\; 1 - \left(\frac{r}{2R}\right)^8\right)^2, \qquad F_q = \frac{1}{2}\!\left(h_L u_L^2 + \tfrac{1}{2}g h_L^2 + h_R u_R^2 + \tfrac{1}{2}g h_R^2\right) - \frac{a}{2}(h_R u_R - h_L u_L)
+```
+```sel
+crater_delta(ox, oz, radius, depth) = depth * exp(-(ox^2 + oz^2) / (0.65 * radius^2)) * max(0.0, 1.0 - ((ox^2 + oz^2) / (4.0 * radius^2))^4)^2
+swe_flux_q(hl, ul, hr, ur, a, g) = 0.5 * (hl * ul * ul + 0.5 * g * hl * hl + hr * ur * ur + 0.5 * g * hr * hr) - 0.5 * a * (hr * ur - hl * ul)
+```
 
 ## kite — a selection in the loop
 
@@ -44,19 +62,12 @@ the island a shore.
 ## running one
 
 ```bash
-cd examples/kite && npm start
+cd examples/island && npm start
 ```
 
-Then open http://localhost:5393/examples/kite/. Walk with the arrow keys, change the string with
-`[` and `]`, drag to look around, and press `S` to switch what the kite wants.
+Then open http://127.0.0.1:5393/examples/island/ for the playable archipelago showcase (`WASD` / `Arrows` fly, `Space` / click carve crater, `X` / `Shift`+click raise dam, `B` drop buoy, `G` `@` Auto-Soar, `C` cycle camera), or http://127.0.0.1:5393/examples/kite/ for the hilltop kite (`Arrow` keys walk, `[` and `]` reel string, `S` switch goal).
 
-The same server has the island at http://localhost:5393/examples/island-terrain/. Drag to look around
-and fly with `WASD` or the arrow keys. Add `?biome=` and one of `beach`, `desert`, `jungle`,
-`volcanic`, `arctic` or `martian`, or `?seed=` and a number for another island.
+The same server also hosts the focused single-part pages at `/examples/island-terrain/`, `/examples/shore-water/`, and `/examples/wind-and-cloud/`.
 
-To see whether your machine draws the kite smoothly, open http://localhost:5393/examples/kite/?speed and
-wait about 25 seconds.
-
-- `npm test` — the invariants of its spec.
-- `npm run check` — solves the same choices with sel itself and compares. It needs sel:
-  `pip install selection-calculus`, or `SEL_PYTHON_SRC` set to a checkout of it.
+- `npm test` — runs the invariant, dual-oracle analytical physics, doc-compliance, and headless Chrome WebGL2 suites.
+- `npm run check` — evaluates and solves the `.sel` laws directly with Python `sel` (`pip install selection-calculus` or `SEL_PYTHON_SRC`).

@@ -15,7 +15,7 @@ game engine where worlds described in plain-english owl specifications become se
 - [view](components/view.md) - cameras, binoculars, vr, building surfaces and the frame governor [not-implemented: planned]
 - [spin-flight](components/spin-flight.md) - dimpled and smooth balls, and shells from smooth and rifled bores [not-implemented: planned]
 - [wind-tunnel](components/wind-tunnel.md) - live air around one golf ball in a stream [not-implemented: planned]
-- [island-world](components/island-world.md) - every effect on one island, to hold beside hair trigger [not-implemented: planned]
+- [island-world](components/island-world.md) - playable 60 fps volcanic archipelago and coastal lagoon showcase (`examples/island/`) uniting terrain crater carving, shallow-water flooding, 3d ridge soaring, buoyant craft, and live `.sel` law editing
 
 terrain, water, air-and-sky, flight-and-effects, view and island-world bring over the graphics and physics of [hair trigger](https://github.com/tjamescouch/hair-trigger), by the same author, MIT. what moves, what stays and in what order is in [the port plan](../docs/hair-trigger-port.md) [partial: terrain has moved, the rest has not]
 

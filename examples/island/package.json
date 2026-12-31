@@ -1,0 +1,13 @@
+{
+  "name": "island",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Playable volcanic archipelago and coastal lagoon world driven by coupled Selection Calculus (.sel) shallow water, terrain-deflected 3D ridge wind, polar soaring, terrain-carving meteors, and buoyant craft.",
+  "scripts": {
+    "start": "cd ../.. && python3 -m http.server 5393 --bind 127.0.0.1",
+    "test": "node --test --test-concurrency=2 test/",
+    "check": "node check.mjs"
+  },
+  "license": "MIT"
+}

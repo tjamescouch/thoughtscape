@@ -1,0 +1,1432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Thoughtscape — Island Archipelago (Playable .sel Multi-Physics Showcase)</title>
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg-glass: rgba(9, 14, 24, 0.82);
+    --bg-glass-strong: rgba(8, 13, 22, 0.93);
+    --border-subtle: rgba(148, 163, 184, 0.26);
+    --border-accent: rgba(45, 212, 191, 0.55);
+    --accent: #2dd4bf;
+    --accent-warm: #fbbf24;
+    --accent-coral: #fb7185;
+    --text-main: #f1f5f9;
+    --text-dim: #94a3b8;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #07101d;
+    color: var(--text-main);
+    font: 13px/1.4 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: crosshair;
+  }
+
+  /* Top telemetry & quick-action HUD */
+  .hud-top {
+    position: fixed;
+    top: 10px;
+    left: 12px;
+    right: 12px;
+    z-index: 40;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    pointer-events: none;
+  }
+  .telemetry, .actions {
+    pointer-events: auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .telemetry {
+    background: var(--bg-glass);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    padding: 6px 11px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+    font: 11.5px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .brand {
+    font-weight: 700;
+    color: #f8fafc;
+    letter-spacing: 0.02em;
+    margin-right: 4px;
+  }
+  .brand span { color: var(--accent); }
+  .stat {
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: rgba(15, 23, 42, 0.68);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    white-space: nowrap;
+  }
+  .stat b { color: #f8fafc; font-weight: 600; }
+  .stat.lift-up b { color: #34d399; }
+  .stat.lift-down b { color: #fbbf24; }
+
+  .pill {
+    appearance: none;
+    background: var(--bg-glass);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    color: var(--text-main);
+    border: 1px solid var(--border-subtle);
+    border-radius: 999px;
+    padding: 6px 12px;
+    font: 600 11.5px/1.1 system-ui, -apple-system, sans-serif;
+    cursor: pointer;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.38);
+    transition: border-color 0.14s, background 0.14s, transform 0.08s;
+    white-space: nowrap;
+  }
+  .pill:hover { border-color: var(--accent); background: rgba(15, 25, 42, 0.92); }
+  .pill:active { transform: translateY(1px); }
+  .pill.active {
+    border-color: var(--accent);
+    background: rgba(13, 54, 58, 0.88);
+    color: #ccfbf1;
+  }
+  .pill.warn.active {
+    border-color: var(--accent-coral);
+    background: rgba(76, 18, 34, 0.88);
+    color: #ffe4e6;
+  }
+  .pill kbd, .hint-bar kbd {
+    display: inline-block;
+    margin-left: 4px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(30, 41, 59, 0.9);
+    border: 1px solid rgba(148, 163, 184, 0.32);
+    font: 10px/1.1 ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: #cbd5e1;
+  }
+
+  /* Signature Live .sel Physics Law Bar */
+  .law-dock {
+    position: fixed;
+    left: 50%;
+    bottom: 12px;
+    transform: translateX(-50%);
+    z-index: 40;
+    width: min(860px, calc(100vw - 132px));
+    background: var(--bg-glass-strong);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border-accent);
+    border-radius: 13px;
+    padding: 8px 12px;
+    box-shadow: 0 14px 38px rgba(0, 0, 0, 0.65);
+  }
+  .law-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .preset-tabs, .formula-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .tab-btn {
+    appearance: none;
+    background: rgba(15, 23, 42, 0.78);
+    color: #cbd5e1;
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    border-radius: 7px;
+    padding: 4px 9px;
+    font: 600 11px/1.2 system-ui, -apple-system, sans-serif;
+    cursor: pointer;
+  }
+  .tab-btn:hover { border-color: var(--accent); color: #f8fafc; }
+  .tab-btn.active {
+    background: rgba(20, 83, 78, 0.85);
+    border-color: var(--accent);
+    color: #ecfdf5;
+  }
+  .tab-btn.formula-tab {
+    font-weight: 500;
+    font-size: 10.5px;
+    padding: 3px 7px;
+  }
+  .tab-btn.formula-tab.active {
+    background: rgba(30, 58, 138, 0.72);
+    border-color: #60a5fa;
+    color: #dbeafe;
+  }
+
+  .math-box {
+    margin-top: 6px;
+    padding: 5px 9px;
+    border-radius: 8px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.18);
+  }
+  .math-line {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font: 12.5px/1.45 "Cambria Math", "STIX Two Math", "Times New Roman", Georgia, serif;
+    color: #fef3c7;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+  .badge {
+    flex: none;
+    font: 700 9.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 2px 5px;
+    border-radius: 4px;
+    background: rgba(251, 191, 36, 0.16);
+    border: 1px solid rgba(251, 191, 36, 0.42);
+    color: #fde68a;
+  }
+  .badge.sel-badge {
+    background: rgba(45, 212, 191, 0.15);
+    border-color: rgba(45, 212, 191, 0.45);
+    color: #99f6e4;
+  }
+  .sel-code-line {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-top: 3px;
+    font: 11px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: #a7f3d0;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+  .sel-edit-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 5px;
+  }
+  .sel-input {
+    flex: 1;
+    min-width: 140px;
+    background: rgba(2, 6, 14, 0.85);
+    color: #e2e8f0;
+    border: 1px solid rgba(94, 234, 212, 0.34);
+    border-radius: 6px;
+    padding: 4px 8px;
+    font: 11px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .sel-input:focus { outline: 2px solid var(--accent); outline-offset: 0; }
+  .apply-btn {
+    appearance: none;
+    background: rgba(13, 148, 136, 0.85);
+    color: #f0fdfa;
+    border: 1px solid rgba(94, 234, 212, 0.6);
+    border-radius: 6px;
+    padding: 4px 10px;
+    font: 600 11px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+    cursor: pointer;
+  }
+  .apply-btn:hover { background: rgba(15, 118, 110, 0.98); }
+  .hint-bar {
+    margin-top: 4px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 6px;
+    color: var(--text-dim);
+    font-size: 11px;
+  }
+  .law-status { color: #5eead4; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .law-status.err { color: #fda4af; }
+
+  /* Mobile touch flight pad & responsive layout */
+  .touch-pad {
+    display: none;
+    position: fixed;
+    right: 12px;
+    bottom: 190px;
+    z-index: 42;
+    gap: 6px;
+  }
+  @media (pointer: coarse), (max-width: 820px) {
+    .law-dock {
+      left: 10px;
+      right: 10px;
+      bottom: 46px;
+      transform: none;
+      width: auto;
+      padding: 7px 9px;
+    }
+    .hint-bar .desktop-hints { display: none; }
+    .touch-pad { display: grid; grid-template-columns: repeat(3, 38px); }
+  }
+  .pad-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 9px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-glass);
+    color: #f8fafc;
+    font-weight: 700;
+    cursor: pointer;
+  }
+</style>
+<script type="importmap">{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}</script>
+</head>
+<body>
+<canvas role="img" aria-label="Playable Thoughtscape volcanic archipelago: soar on 3D terrain-deflected ridge lift, carve craters that flood with shallow-water waves, drop floating buoys, and edit live Selection Calculus (.sel) physics laws."></canvas>
+
+<div class="hud-top">
+  <div class="telemetry" aria-live="polite">
+    <span class="brand">Thought<span>scape</span></span>
+    <span class="stat"><b id="hud-fps">60</b> FPS</span>
+    <span class="stat">V <b id="hud-speed">26.0</b> m/s</span>
+    <span class="stat">Alt <b id="hud-alt">78</b> m</span>
+    <span class="stat lift-up" id="hud-vario-wrap">Lift <b id="hud-vario">+2.4</b> m/s</span>
+    <span class="stat">E <b id="hud-energy">112</b> m</span>
+    <span class="stat" title="Shallow-water volume conservation error">ΔV/V <b id="hud-vol">0.0e+0</b></span>
+  </div>
+  <div class="actions">
+    <button type="button" class="pill" id="btn-camera" title="Cycle Chase / Orbit / Free camera (C)">Camera: Chase <kbd>C</kbd></button>
+    <button type="button" class="pill" id="btn-pilot" title="Toggle .sel @ Selection Auto-Soar vs Manual flight (G)">Pilot: Manual <kbd>G</kbd></button>
+    <button type="button" class="pill active" id="btn-cannon" title="Toggle Carve Crater vs Raise Volcanic Dam (X)">Cannon: Carve Crater <kbd>X</kbd></button>
+    <button type="button" class="pill" id="btn-fire" title="Fire terrain-carving meteor along nose sight (Space)">Fire Pulse <kbd>Space</kbd></button>
+    <button type="button" class="pill" id="btn-breach" title="Fire precision meteor onto the coastal barrier sandbar to flood the sunken caldera">Breach Lagoon</button>
+    <button type="button" class="pill" id="btn-buoy" title="Drop buoyant skiff / buoy into the wind and shallow-water currents (B)">+ Buoy <kbd>B</kbd></button>
+    <button type="button" class="pill" id="btn-reset" title="Reset island terrain, lagoon water, and glider overlook (R)">Reset <kbd>R</kbd></button>
+  </div>
+</div>
+
+<div class="touch-pad" aria-label="Touch flight controls">
+  <span></span><button type="button" class="pad-btn" data-hold="ArrowUp">▲</button><span></span>
+  <button type="button" class="pad-btn" data-hold="ArrowLeft">◀</button>
+  <button type="button" class="pad-btn" id="pad-fire">☄</button>
+  <button type="button" class="pad-btn" data-hold="ArrowRight">▶</button>
+  <span></span><button type="button" class="pad-btn" data-hold="ArrowDown">▼</button><span></span>
+</div>
+
+<section class="law-dock" aria-label="Live Selection Calculus Physics Law Bar">
+  <div class="law-row">
+    <div class="preset-tabs" role="tablist" aria-label="Physics World Presets">
+      <button type="button" class="tab-btn active" data-preset="earth">Earth Coastal Ridge</button>
+      <button type="button" class="tab-btn" data-preset="titan">Low-G Titan Methane Sea</button>
+      <button type="button" class="tab-btn" data-preset="tsunami">Tsunami Breach</button>
+      <button type="button" class="tab-btn" data-preset="storm">Storm Updraft</button>
+    </div>
+    <div class="formula-tabs" role="tablist" aria-label="Active .sel Kernel Equation">
+      <button type="button" class="tab-btn formula-tab active" data-formula="glide">Ridge Lift</button>
+      <button type="button" class="tab-btn formula-tab" data-formula="swe">Shallow Water</button>
+      <button type="button" class="tab-btn formula-tab" data-formula="crater">Crater &amp; Meteor</button>
+      <button type="button" class="tab-btn formula-tab" data-formula="buoy">Buoyancy</button>
+    </div>
+  </div>
+  <div class="math-box">
+    <div class="math-line" id="hud-math-row">
+      <span class="badge">Math</span>
+      <span id="hud-math-html" data-tex=""></span>
+    </div>
+    <div class="sel-code-line">
+      <span class="badge sel-badge">.sel</span>
+      <code id="hud-sel-expr"></code>
+    </div>
+    <form class="sel-edit-row" id="sel-form">
+      <input type="text" class="sel-input" id="sel-input" spellcheck="false" aria-label="Live editable .sel physics parameters">
+      <button type="submit" class="apply-btn">Apply .sel</button>
+    </form>
+  </div>
+  <div class="hint-bar">
+    <span class="desktop-hints"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / Arrows fly &middot; <kbd>Shift</kbd> boost &middot; Click terrain/sea or <kbd>Space</kbd> carve crater &middot; <kbd>Shift</kbd>+Click dam &middot; Drag look &middot; Wheel zoom</span>
+    <span class="law-status" id="law-status">60 Hz coupled .sel multi-physics active</span>
+  </div>
+</section>
+
+<script type="module">
+const bootT0 = performance.now();
+
+import * as THREE from "three";
+import { biome, BIOME_NAMES } from "../../engine/biomes.mjs";
+import { makeClouds } from "../../engine/clouds.mjs";
+import { stepPieces } from "../../engine/flight.mjs";
+import { makeGrass, makeStreamers } from "../../engine/grass.mjs";
+import { makeRandom } from "../../engine/random.mjs";
+import { createSettingsPanel } from "../../engine/settings-panel.mjs";
+import { makeSky } from "../../engine/sky-draw.mjs";
+import { createStage } from "../../engine/stage.mjs";
+import { makeTerrainView } from "../../engine/terrain-draw.mjs";
+import { makeWaterView } from "../../engine/water-draw.mjs";
+import { createWorld } from "../../engine/world.mjs";
+import {
+  applySelOverride,
+  createBuoy,
+  createCraft,
+  FLOW_CELLS,
+  formatLawSel,
+  ISLAND_SIZE,
+  LAW_FORMULAS,
+  makeArchipelago,
+  makeIslandAir,
+  makeIslandFlow,
+  makeLaw,
+  PRESETS,
+  stepBuoys,
+  stepCraft,
+  stepProjectiles,
+} from "./island.mjs";
+
+const params = new URLSearchParams(location.search);
+const seed = Number(params.get("seed") ?? 42) || 42;
+const initialPreset = PRESETS[params.get("preset")] ? params.get("preset") : "earth";
+const biomeName = BIOME_NAMES.includes(params.get("biome")) ? params.get("biome") : "beach";
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const canvas = document.querySelector("canvas");
+const stage = createStage(canvas);
+stage.controls.enabled = false; // Chase & Orbit modes drive the camera smoothly without key conflicts; Free mode enables it.
+
+const law = makeLaw(initialPreset);
+const colours = biome(biomeName);
+const ground = makeArchipelago({ seed });
+const world = createWorld({ seed, dt: 1 / 60, maxSteps: 5, ground });
+
+// ---- 1. Engine World Parts: Air, Sky, Clouds, Shallow-Water Lagoon, Terrain, Grass, Streamers --
+const air = world.add("air", makeIslandAir({ ground, law }));
+const sky = world.add("sky", makeSky(stage, { biome: colours, hour: law.hour }), { visual: true });
+let clouds = null;
+const cloudShade = (x, z) => (clouds ? clouds.shade(x, z) : 0);
+function mountClouds() {
+  if (clouds) return clouds;
+  clouds = world.add("clouds", (random) => makeClouds(stage, { wind: air.wind, ground, sun: sky.sun, random, cover: 0.42 }), { visual: true });
+  return clouds;
+}
+
+const flow = world.add("water", makeIslandFlow({
+  size: ISLAND_SIZE,
+  cells: FLOW_CELLS,
+  ground,
+  level: 0,
+  wind: air.wind,
+  law,
+  floodFromEdges: true,
+}));
+for (const edge of ["-x", "+x", "-z", "+z"]) flow.setEdgeLevel(edge, 0);
+
+// Tidal & Tsunami boundary driver on the open ocean edges
+world.add("ocean_boundary", {
+  phase: "terrain",
+  step(t) {
+    const amp = law.surgeAmp;
+    // East ocean (+x) drives incoming coastal swell / tsunami bore toward the lagoon and barrier sandbar
+    const eastWave = amp > 1.5
+      ? amp * (0.55 + 0.45 * Math.sin(law.surgeFreq * t)) * Math.min(1, t / 1.5 + 0.35)
+      : amp * Math.sin(law.surgeFreq * t);
+    flow.setEdgeLevel("+x", eastWave);
+    flow.setEdgeLevel("-x", 0.25 * amp * Math.sin(law.surgeFreq * t + 1.4));
+    flow.setEdgeLevel("-z", 0.2 * amp * Math.cos(law.surgeFreq * t));
+    flow.setEdgeLevel("+z", 0.2 * amp * Math.cos(law.surgeFreq * t + 0.9));
+  },
+  setOn() {},
+  dispose() {},
+});
+
+const terrainView = world.add("terrain", makeTerrainView(stage, ground, {
+  biome: colours,
+  sun: sky.sun,
+  shade: cloudShade,
+  water: flow,
+}), { visual: true });
+
+{
+  const horizonCol = new THREE.Color().setRGB(
+    colours.sea[0] * 0.45 + colours.fog[0] * 0.55,
+    colours.sea[1] * 0.45 + colours.fog[1] * 0.55,
+    colours.sea[2] * 0.45 + colours.fog[2] * 0.55,
+    THREE.SRGBColorSpace
+  );
+  const deepDisc = new THREE.Mesh(
+    new THREE.CircleGeometry(26500, 96).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: horizonCol, fog: true })
+  );
+  deepDisc.position.y = -24;
+  deepDisc.renderOrder = -2;
+  stage.scene.add(deepDisc);
+}
+
+const waterView = world.add("water_view", makeWaterView(stage, flow, {
+  biome: colours,
+  sun: sky.sun,
+  shade: cloudShade,
+}), { visual: true });
+
+world.add("grass", (random) => makeGrass(stage, {
+  ground,
+  wind: air.wind,
+  biome: colours,
+  count: 3600,
+  area: [980, 980],
+  random,
+  shade: cloudShade,
+}), { visual: true });
+
+if (!reducedMotion) {
+  world.add("streamers", (random) => makeStreamers(stage, {
+    wind: air.wind,
+    ground,
+    count: 620,
+    area: [1040, 1040],
+    random,
+  }), { visual: true });
+}
+
+// ---- 2. Procedural 3D Ridge-Soaring Sailplane, Wingtip Vortex Ribbons & Ridge-Lift Curtains ----
+
+const craft = createCraft(ground, law);
+const craftGroup = new THREE.Group();
+craftGroup.rotation.order = "YXZ";
+{
+  const ivory = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.28, metalness: 0.12, side: THREE.DoubleSide });
+  const coral = new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.36, metalness: 0.08, side: THREE.DoubleSide });
+  const canopyMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.12, metalness: 0.65, emissive: 0x082f49, emissiveIntensity: 0.45 });
+  const glowNose = new THREE.MeshBasicMaterial({ color: 0x5eead4 });
+
+  // Fuselage along local +z (nose at +3.4, tail at -4.8)
+  const hullPts = [[0, -4.8], [0.10, -4.5], [0.15, -2.0], [0.42, 0.1], [0.48, 1.3], [0.34, 2.5], [0.12, 3.25], [0, 3.45]]
+    .map(([r, z]) => new THREE.Vector2(r, z));
+  const fuselage = new THREE.Mesh(new THREE.LatheGeometry(hullPts, 16).rotateX(Math.PI / 2), ivory);
+  const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.38, 16, 12).scale(0.88, 0.68, 2.35), canopyMat);
+  canopy.position.set(0, 0.28, 1.25);
+
+  const makeWing = (halfSpan, rootC, tipC, sweepZ, dihedralY, mat) => {
+    const g = new THREE.BufferGeometry(), v = [];
+    for (const s of [-1, 1]) {
+      const a = [0, 0, rootC * 0.5], b = [s * halfSpan, dihedralY, tipC * 0.5 - sweepZ];
+      const c = [s * halfSpan, dihedralY, -tipC * 0.5 - sweepZ], d = [0, 0, -rootC * 0.5];
+      if (s > 0) v.push(...a, ...b, ...c, ...a, ...c, ...d);
+      else v.push(...a, ...c, ...b, ...a, ...d, ...c);
+    }
+    g.setAttribute("position", new THREE.Float32BufferAttribute(v, 3));
+    g.computeVertexNormals();
+    return new THREE.Mesh(g, mat);
+  };
+  const mainWing = makeWing(8.4, 1.25, 0.48, 0.55, 0.58, ivory);
+  mainWing.position.set(0, 0.18, 0.65);
+
+  // Coral winglets
+  const wingletGeo = new THREE.BufferGeometry();
+  const wv = [];
+  for (const s of [-1, 1]) {
+    const x0 = s * 8.4, x1 = s * 8.95;
+    wv.push(x0, 0.76, 0.34, x1, 1.55, -0.15, x1, 1.55, -0.45, x0, 0.76, 0.34, x1, 1.55, -0.45, x0, 0.76, -0.14);
+  }
+  wingletGeo.setAttribute("position", new THREE.Float32BufferAttribute(wv, 3));
+  wingletGeo.computeVertexNormals();
+  const winglets = new THREE.Mesh(wingletGeo, coral);
+
+  const hTail = makeWing(1.9, 0.68, 0.36, 0.25, 0.05, coral);
+  hTail.position.set(0, 1.25, -4.45);
+  const vTail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.32, 0.82), coral);
+  vTail.position.set(0, 0.64, -4.35);
+
+  const emitter = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), glowNose);
+  emitter.position.set(0, 0.02, 3.45);
+
+  craftGroup.add(fuselage, canopy, mainWing, winglets, hTail, vTail, emitter);
+  stage.scene.add(craftGroup);
+}
+
+// Wingtip variometer ribbons (glowing emerald in lift, sky-cyan in glide, amber in sink)
+const RIBBON_LEN = 54;
+const wingTrails = [-1, 1].map(() => {
+  const pts = Array.from({ length: RIBBON_LEN }, () => [...craft.position]);
+  const posArr = new Float32Array(RIBBON_LEN * 3), colArr = new Float32Array(RIBBON_LEN * 3);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(posArr, 3));
+  geo.setAttribute("color", new THREE.BufferAttribute(colArr, 3));
+  const line = new THREE.Line(geo, new THREE.LineBasicMaterial({
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.88,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  }));
+  line.frustumCulled = false;
+  stage.scene.add(line);
+  return { pts, liftHist: new Float32Array(RIBBON_LEN), posArr, colArr, geo, line };
+});
+
+function resetWingTrails() {
+  for (const tr of wingTrails) {
+    for (let i = 0; i < RIBBON_LEN; i++) {
+      tr.pts[i] = [...craft.position];
+      tr.liftHist[i] = 0;
+    }
+  }
+}
+
+// 3D Topographic Ridge-Lift Wind Curtains (shows rising air where wind meets the volcanic cliffs)
+const CURTAIN_SEEDS = 150, CURTAIN_SEG = 8;
+const curtainPos = new Float32Array(CURTAIN_SEEDS * CURTAIN_SEG * 2 * 3);
+const curtainCol = new Float32Array(CURTAIN_SEEDS * CURTAIN_SEG * 2 * 3);
+const curtainGeo = new THREE.BufferGeometry();
+curtainGeo.setAttribute("position", new THREE.BufferAttribute(curtainPos, 3));
+curtainGeo.setAttribute("color", new THREE.BufferAttribute(curtainCol, 3));
+const curtainLines = new THREE.LineSegments(curtainGeo, new THREE.LineBasicMaterial({
+  vertexColors: true,
+  transparent: true,
+  opacity: 0.52,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+}));
+curtainLines.frustumCulled = false;
+curtainLines.visible = !reducedMotion;
+stage.scene.add(curtainLines);
+
+const curtainRng = makeRandom(seed, "ridge-curtains");
+const curtainParcels = Array.from({ length: CURTAIN_SEEDS }, () => ({ p: [0, 0, 0], age: 0, maxAge: 3, hist: [] }));
+function respawnParcel(c) {
+  const angle = curtainRng.range(-2.3, 2.3), rad = curtainRng.range(75, 290);
+  const x = -55 + Math.cos(angle) * rad, z = Math.sin(angle) * rad;
+  const y = Math.max(0, ground.height(x, z)) + curtainRng.range(5, 85);
+  c.p = [x, y, z];
+  c.age = curtainRng.range(0, 2.2);
+  c.maxAge = curtainRng.range(2.6, 4.2);
+  c.hist = Array.from({ length: CURTAIN_SEG + 1 }, () => [...c.p]);
+}
+curtainParcels.forEach(respawnParcel);
+
+function stepCurtains(t, dt) {
+  if (!curtainLines.visible) return;
+  const w = [0, 0, 0];
+  let pi = 0, ci = 0;
+  for (const c of curtainParcels) {
+    c.age += dt;
+    air.wind(c.p[0], c.p[1], c.p[2], t, w);
+    c.p[0] += w[0] * dt * 2.1;
+    c.p[1] += w[1] * dt * 2.4;
+    c.p[2] += w[2] * dt * 2.1;
+    c.hist.pop();
+    c.hist.unshift([...c.p]);
+    const floor = Math.max(0, ground.height(c.p[0], c.p[2]));
+    if (c.age > c.maxAge || c.p[1] < floor + 1 || c.p[1] > 270 || Math.hypot(c.p[0], c.p[2]) > 480) respawnParcel(c);
+
+    const fade = Math.min(1, c.age * 2.2, (c.maxAge - c.age) * 1.8);
+    const lift = clamp(w[1] / 4.5, -1, 1);
+    for (let s = 0; s < CURTAIN_SEG; s++) {
+      const a = c.hist[s], b = c.hist[s + 1];
+      curtainPos[pi++] = a[0]; curtainPos[pi++] = a[1]; curtainPos[pi++] = a[2];
+      curtainPos[pi++] = b[0]; curtainPos[pi++] = b[1]; curtainPos[pi++] = b[2];
+      const alpha = fade * (1 - s / CURTAIN_SEG) * (0.28 + 0.72 * Math.abs(lift));
+      const r = lift >= 0 ? 0.16 * alpha : 0.95 * alpha;
+      const g = lift >= 0 ? (0.78 + 0.22 * lift) * alpha : 0.58 * alpha;
+      const bl = lift >= 0 ? 0.72 * alpha : 0.18 * alpha;
+      curtainCol[ci++] = r; curtainCol[ci++] = g; curtainCol[ci++] = bl;
+      curtainCol[ci++] = r * 0.65; curtainCol[ci++] = g * 0.65; curtainCol[ci++] = bl * 0.65;
+    }
+  }
+  curtainGeo.attributes.position.needsUpdate = true;
+  curtainGeo.attributes.color.needsUpdate = true;
+}
+
+// ---- 3. Buoyant & Aerodynamic Floating Craft (Navigation Buoys & Twin-Hull Research Skiffs) ----
+
+const buoys = [];
+const buoyMeshes = [];
+const BUOY_PALETTE = [0xf43f5e, 0xf59e0b, 0x14b8a6, 0x38bdf8, 0xa855f7, 0x22c55e];
+const BUOY_HULL_MATS = new Map(BUOY_PALETTE.map((hex) => [hex, new THREE.MeshStandardMaterial({ color: hex, roughness: 0.35, metalness: 0.15 })]));
+const BUOY_WHITE_MAT = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4, side: THREE.DoubleSide });
+const BUOY_BEACON_MAT = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+const SKIFF_PONTOON_GEO = new THREE.CapsuleGeometry(0.42, 3.2, 4, 10).rotateX(Math.PI / 2);
+const SKIFF_DECK_GEO = new THREE.BoxGeometry(2.6, 0.18, 2.1);
+const SKIFF_MAST_GEO = new THREE.CylinderGeometry(0.06, 0.08, 3.6, 8);
+const SKIFF_SAIL_GEO = (() => {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute([0.2, 3.8, 0, 0.2, 0.7, 0, -2.1, 1.1, 0], 3));
+  g.computeVertexNormals();
+  return g;
+})();
+const BUOY_RING_GEO = new THREE.CylinderGeometry(1.45, 1.15, 1.3, 14);
+const BUOY_TOWER_GEO = new THREE.CylinderGeometry(0.18, 0.48, 2.6, 8);
+const BUOY_LAMP_GEO = new THREE.SphereGeometry(0.32, 10, 8);
+
+function makeBuoyMesh(kind, colorHex) {
+  const g = new THREE.Group();
+  const hullMat = BUOY_HULL_MATS.get(colorHex) ?? BUOY_WHITE_MAT;
+  if (kind === "skiff") {
+    for (const s of [-0.95, 0.95]) {
+      const pontoon = new THREE.Mesh(SKIFF_PONTOON_GEO, hullMat);
+      pontoon.position.set(0, 0, s);
+      pontoon.rotation.y = Math.PI / 2;
+      g.add(pontoon);
+    }
+    const deck = new THREE.Mesh(SKIFF_DECK_GEO, BUOY_WHITE_MAT);
+    deck.position.y = 0.34;
+    const mast = new THREE.Mesh(SKIFF_MAST_GEO, BUOY_WHITE_MAT);
+    mast.position.set(0.2, 2.1, 0);
+    const sail = new THREE.Mesh(SKIFF_SAIL_GEO, BUOY_WHITE_MAT);
+    g.add(deck, mast, sail);
+  } else {
+    const floatRing = new THREE.Mesh(BUOY_RING_GEO, hullMat);
+    const tower = new THREE.Mesh(BUOY_TOWER_GEO, BUOY_WHITE_MAT);
+    tower.position.y = 1.6;
+    const lamp = new THREE.Mesh(BUOY_LAMP_GEO, BUOY_BEACON_MAT);
+    lamp.position.y = 2.95;
+    g.add(floatRing, tower, lamp);
+  }
+  stage.scene.add(g);
+  return g;
+}
+
+function addBuoyEntity(x, z, y, kind = "buoy") {
+  if (buoys.length >= 24) {
+    buoys.shift();
+    const old = buoyMeshes.shift();
+    stage.scene.remove(old);
+  }
+  const color = BUOY_PALETTE[buoys.length % BUOY_PALETTE.length];
+  const entity = createBuoy({
+    x, z, y,
+    radius: kind === "skiff" ? 1.25 : 1.55,
+    cWater: kind === "skiff" ? 3.8 : 3.2,
+    cAir: kind === "skiff" ? 0.42 : 0.18,
+    dampY: 4.0,
+    kind,
+  });
+  buoys.push(entity);
+  buoyMeshes.push(makeBuoyMesh(kind, color));
+  return entity;
+}
+
+function seedInitialBuoys() {
+  while (buoyMeshes.length) stage.scene.remove(buoyMeshes.pop());
+  buoys.length = 0;
+  const spots = [
+    [92, -14, "skiff"], [112, 18, "buoy"], [136, -32, "skiff"], [152, 28, "buoy"],
+    [82, 8, "buoy"], [178, -6, "skiff"], [215, 14, "buoy"], [124, 52, "skiff"],
+    [66, -2, "buoy"], [105, -48, "buoy"],
+  ];
+  for (const [x, z, kind] of spots) {
+    const surf = flow.isWet(x, z) ? flow.surface(x, z) : Math.max(0, ground.height(x, z));
+    addBuoyEntity(x, z, surf + 0.3, kind);
+  }
+}
+seedInitialBuoys();
+
+// ---- 4. Terrain-Carving Meteor / Pulse Cannon, Aim Reticle, Shockwaves & .sel Debris -----------
+
+const projectiles = [];
+const projectileMeshes = [];
+const blasts = [];
+let cannonMode = "carve"; // "carve" | "dam"
+
+// 3D Ground/Water Laser Aim Reticle
+const reticle = new THREE.Group();
+{
+  const ringGeo = new THREE.RingGeometry(0.88, 1.0, 48).rotateX(-Math.PI / 2);
+  const innerGeo = new THREE.RingGeometry(0.12, 0.2, 24).rotateX(-Math.PI / 2);
+  const mat = new THREE.MeshBasicMaterial({ color: 0x2dd4bf, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false });
+  reticle.add(new THREE.Mesh(ringGeo, mat), new THREE.Mesh(innerGeo, mat));
+  reticle.userData.mat = mat;
+  stage.scene.add(reticle);
+}
+
+// Pooled .sel quadratic-drag debris / water-splash particles (using engine/flight.mjs stepPieces)
+const MAX_PIECES = 160;
+const pieces = {
+  count: MAX_PIECES,
+  position: new Float64Array(MAX_PIECES * 3),
+  velocity: new Float64Array(MAX_PIECES * 3),
+  dragPerMass: new Float64Array(MAX_PIECES).fill(0.018),
+  bounce: new Float64Array(MAX_PIECES).fill(0.42),
+  landed: new Uint8Array(MAX_PIECES).fill(1),
+};
+let pieceCursor = 0;
+const pieceAges = new Float32Array(MAX_PIECES).fill(99);
+const pieceWet = new Uint8Array(MAX_PIECES);
+const pieceMesh = new THREE.InstancedMesh(
+  new THREE.DodecahedronGeometry(0.65, 0),
+  new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.1 }),
+  MAX_PIECES
+);
+pieceMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+pieceMesh.frustumCulled = false;
+{
+  const zeroM = new THREE.Matrix4().makeScale(0, 0, 0);
+  const col = new THREE.Color(0xfbbf24);
+  for (let i = 0; i < MAX_PIECES; i++) {
+    pieceMesh.setMatrixAt(i, zeroM);
+    pieceMesh.setColorAt(i, col);
+  }
+}
+stage.scene.add(pieceMesh);
+
+const impactRng = makeRandom(seed, "impacts");
+function spawnImpactFX({ x, y, z, wasWet, mode, radius }) {
+  const color = mode === "dam" ? 0xf97316 : wasWet ? 0x38bdf8 : 0xfbbf24;
+  const flash = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 18, 12),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false })
+  );
+  flash.position.set(x, y + 1.2, z);
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.78, 1.0, 48).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.88, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })
+  );
+  ring.position.set(x, y + 0.6, z);
+  stage.scene.add(flash, ring);
+  blasts.push({ flash, ring, age: 0, life: 1.35, radius: Math.max(14, radius * 1.15) });
+
+  // Launch 22 quadratic-drag ballistic fragments / splash droplets
+  const cWater = new THREE.Color(0x7dd3fc), cLava = new THREE.Color(0xfb923c), cRock = new THREE.Color(0xfcd34d);
+  for (let n = 0; n < 22; n++) {
+    const idx = pieceCursor++ % MAX_PIECES, k = idx * 3;
+    const az = impactRng.range(0, Math.PI * 2), el = impactRng.range(0.45, 1.28), sp = impactRng.range(16, 42);
+    pieces.position[k] = x + Math.cos(az) * 2.2;
+    pieces.position[k + 1] = y + 2.0;
+    pieces.position[k + 2] = z + Math.sin(az) * 2.2;
+    pieces.velocity[k] = Math.cos(el) * Math.cos(az) * sp;
+    pieces.velocity[k + 1] = Math.sin(el) * sp;
+    pieces.velocity[k + 2] = Math.cos(el) * Math.sin(az) * sp;
+    pieces.dragPerMass[idx] = wasWet ? 0.025 : 0.012;
+    pieces.bounce[idx] = wasWet ? 0.15 : 0.48;
+    pieces.landed[idx] = 0;
+    pieceAges[idx] = 0;
+    pieceWet[idx] = wasWet ? 1 : 0;
+    pieceMesh.setColorAt(idx, mode === "dam" ? cLava : wasWet ? cWater : cRock);
+  }
+  if (pieceMesh.instanceColor) pieceMesh.instanceColor.needsUpdate = true;
+}
+
+/** Raymarch the exact .sel terrain + shallow-water surface along ray `origin + s * dir`. */
+function raycastWorld(origin, dir, maxDist = 2400) {
+  const topAt = (x, z) => Math.max(ground.height(x, z), flow.isWet(x, z) ? flow.surface(x, z) : -Infinity);
+  let s0 = 0, s1 = 2;
+  let h0 = origin.y - topAt(origin.x, origin.z);
+  if (h0 <= 0) return [origin.x, topAt(origin.x, origin.z), origin.z];
+  while (s1 <= maxDist) {
+    const px = origin.x + dir.x * s1, py = origin.y + dir.y * s1, pz = origin.z + dir.z * s1;
+    const h1 = py - topAt(px, pz);
+    if (h1 <= 0) {
+      let a = s0, b = s1;
+      for (let i = 0; i < 14; i++) {
+        const m = 0.5 * (a + b);
+        if (origin.y + dir.y * m > topAt(origin.x + dir.x * m, origin.z + dir.z * m)) a = m; else b = m;
+      }
+      const hx = origin.x + dir.x * b, hz = origin.z + dir.z * b;
+      return [hx, topAt(hx, hz), hz];
+    }
+    s0 = s1;
+    s1 += Math.max(3.5, h1 * 0.35);
+  }
+  return null;
+}
+
+function launchMeteor({ from, velocity, mode = cannonMode, radius = law.craterRadius, depth = law.craterDepth }) {
+  const color = mode === "dam" ? 0xf97316 : 0x38bdf8;
+  const head = new THREE.Mesh(
+    new THREE.SphereGeometry(1.45, 12, 10),
+    new THREE.MeshBasicMaterial({ color: mode === "dam" ? 0xfdba74 : 0xe0f2fe })
+  );
+  const trailPts = Array.from({ length: 26 }, () => [...from]);
+  const trailGeo = new THREE.BufferGeometry();
+  trailGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(26 * 3), 3));
+  const trailLine = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({
+    color,
+    transparent: true,
+    opacity: 0.9,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  }));
+  trailLine.frustumCulled = false;
+  stage.scene.add(head, trailLine);
+  projectiles.push({
+    position: [...from],
+    velocity: [...velocity],
+    dragK: 0.0008,
+    mode,
+    radius,
+    depth,
+    age: 0,
+    trail: trailPts,
+    mesh: head,
+    trailLine,
+  });
+  projectileMeshes.push({ head, trailLine });
+}
+
+function fireFromCraft(overrideMode) {
+  const dirX = Math.cos(craft.heading), dirZ = Math.sin(craft.heading);
+  const start = [craft.position[0] + dirX * 5, craft.position[1] - 0.5, craft.position[2] + dirZ * 5];
+  const speed = 115;
+  const pitchDown = Math.min(-0.18, craft.pitch - 0.22);
+  const vel = [
+    dirX * Math.cos(pitchDown) * speed,
+    Math.sin(pitchDown) * speed,
+    dirZ * Math.cos(pitchDown) * speed,
+  ];
+  launchMeteor({ from: start, velocity: vel, mode: overrideMode ?? cannonMode });
+}
+
+function fireAtPoint([tx, ty, tz], overrideMode, customRadius, customDepth) {
+  // High-speed orbital/craft pulse streaking onto exact target point [tx, ty, tz] in ~0.38 s
+  const from = [craft.position[0], Math.max(craft.position[1] + 22, ty + 95), craft.position[2]];
+  const T = 0.42;
+  const vel = [
+    (tx - from[0]) / T,
+    (ty - from[1] + 0.5 * law.g * T * T) / T,
+    (tz - from[2]) / T,
+  ];
+  launchMeteor({
+    from,
+    velocity: vel,
+    mode: overrideMode ?? cannonMode,
+    radius: customRadius ?? law.craterRadius,
+    depth: customDepth ?? law.craterDepth,
+  });
+}
+
+// ---- 5. Smooth 3-Mode Camera System (Chase / Orbit / Free) & Interactive Controls --------------
+
+const CAMERA_MODES = ["chase", "orbit", "free"];
+let cameraMode = "chase";
+let chaseYawOffset = 0, chasePitch = 0.30, chaseDist = 48;
+let orbitYaw = -2.35, orbitPitch = 0.48, orbitDist = 390;
+const orbitTarget = new THREE.Vector3(-10, 18, 0);
+const camPosSmooth = new THREE.Vector3();
+const camLookSmooth = new THREE.Vector3();
+let camInitialized = false;
+
+function setCameraMode(next) {
+  cameraMode = next;
+  stage.controls.enabled = cameraMode === "free";
+  if (cameraMode === "free") {
+    const dir = new THREE.Vector3();
+    stage.camera.getWorldDirection(dir);
+    stage.controls.target.copy(stage.camera.position).addScaledVector(dir, 80);
+    stage.controls.update();
+  }
+  const label = cameraMode[0].toUpperCase() + cameraMode.slice(1);
+  document.getElementById("btn-camera").innerHTML = `Camera: ${label} <kbd>C</kbd>`;
+}
+
+function updateCamera(dt) {
+  const floorAt = (x, z) => Math.max(ground.height(x, z), flow.isWet(x, z) ? flow.surface(x, z) : 0) + 2.4;
+  if (cameraMode === "free") {
+    const minY = floorAt(stage.camera.position.x, stage.camera.position.z);
+    if (stage.camera.position.y < minY) stage.camera.position.y = minY;
+    return;
+  }
+  const desiredPos = new THREE.Vector3();
+  const desiredLook = new THREE.Vector3();
+  if (cameraMode === "chase") {
+    const viewYaw = craft.heading + Math.PI + chaseYawOffset;
+    const horiz = chaseDist * Math.cos(chasePitch);
+    desiredPos.set(
+      craft.position[0] + Math.cos(viewYaw) * horiz,
+      craft.position[1] + chaseDist * Math.sin(chasePitch),
+      craft.position[2] + Math.sin(viewYaw) * horiz
+    );
+    desiredPos.y = Math.max(desiredPos.y, floorAt(desiredPos.x, desiredPos.z));
+    desiredLook.set(
+      craft.position[0] + Math.cos(craft.heading) * 14,
+      craft.position[1] + 1.5,
+      craft.position[2] + Math.sin(craft.heading) * 14
+    );
+  } else {
+    const horiz = orbitDist * Math.cos(orbitPitch);
+    desiredPos.set(
+      orbitTarget.x + Math.cos(orbitYaw) * horiz,
+      orbitTarget.y + orbitDist * Math.sin(orbitPitch),
+      orbitTarget.z + Math.sin(orbitYaw) * horiz
+    );
+    desiredPos.y = Math.max(desiredPos.y, floorAt(desiredPos.x, desiredPos.z));
+    desiredLook.copy(orbitTarget);
+  }
+
+  if (!camInitialized) {
+    camPosSmooth.copy(desiredPos);
+    camLookSmooth.copy(desiredLook);
+    camInitialized = true;
+  } else {
+    const alpha = 1 - Math.exp(-dt * 9.5);
+    camPosSmooth.lerp(desiredPos, alpha);
+    camLookSmooth.lerp(desiredLook, alpha);
+  }
+  camPosSmooth.y = Math.max(camPosSmooth.y, floorAt(camPosSmooth.x, camPosSmooth.z));
+  stage.camera.position.copy(camPosSmooth);
+  stage.camera.lookAt(camLookSmooth);
+}
+
+// Keyboard & Pointer Input
+const heldKeys = new Set();
+const isTyping = (e) => Boolean(e.target?.closest?.("input, textarea, select, [contenteditable]"));
+
+addEventListener("keydown", (e) => {
+  if (isTyping(e)) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  heldKeys.add(e.code);
+  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) e.preventDefault();
+  if (e.repeat) return;
+
+  if (e.code === "Space") fireFromCraft();
+  else if (e.code === "KeyC") setCameraMode(CAMERA_MODES[(CAMERA_MODES.indexOf(cameraMode) + 1) % CAMERA_MODES.length]);
+  else if (e.code === "KeyG") togglePilot();
+  else if (e.code === "KeyX") toggleCannonMode();
+  else if (e.code === "KeyB") dropBuoyFromCraft();
+  else if (e.code === "KeyR") resetWorld();
+});
+addEventListener("keyup", (e) => heldKeys.delete(e.code));
+addEventListener("blur", () => heldKeys.clear());
+
+// Pointer drag to look + click to carve crater / raise dam + cursor reticle raycast
+const pointerNDC = new THREE.Vector2(0, -0.15);
+const raycaster = new THREE.Raycaster();
+let pointerDown = null, pointerAimHit = [38, 1.55, 0];
+
+canvas.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0) return;
+  pointerDown = { id: e.pointerId, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, moved: 0, shift: e.shiftKey };
+  canvas.setPointerCapture?.(e.pointerId);
+});
+
+canvas.addEventListener("pointermove", (e) => {
+  const rect = canvas.getBoundingClientRect();
+  pointerNDC.x = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+  pointerNDC.y = -((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+  if (!pointerDown || pointerDown.id !== e.pointerId) return;
+  const dx = e.clientX - pointerDown.lastX, dy = e.clientY - pointerDown.lastY;
+  pointerDown.lastX = e.clientX; pointerDown.lastY = e.clientY;
+  pointerDown.moved += Math.hypot(dx, dy);
+  if (cameraMode === "chase") {
+    chaseYawOffset -= dx * 0.0055;
+    chasePitch = Math.min(1.22, Math.max(-0.18, chasePitch + dy * 0.0045));
+  } else if (cameraMode === "orbit") {
+    orbitYaw += dx * 0.0055;
+    orbitPitch = Math.min(1.32, Math.max(0.08, orbitPitch + dy * 0.0045));
+  }
+});
+
+canvas.addEventListener("pointerup", (e) => {
+  if (!pointerDown || pointerDown.id !== e.pointerId) return;
+  const wasClick = pointerDown.moved < 6;
+  const useShift = pointerDown.shift || e.shiftKey;
+  pointerDown = null;
+  if (wasClick) {
+    raycaster.setFromCamera(pointerNDC, stage.camera);
+    const hit = raycastWorld(raycaster.ray.origin, raycaster.ray.direction);
+    if (hit) fireAtPoint(hit, useShift ? "dam" : cannonMode);
+  }
+});
+
+canvas.addEventListener("wheel", (e) => {
+  if (cameraMode === "free") return;
+  e.preventDefault();
+  const factor = Math.exp(e.deltaY * 0.0011);
+  if (cameraMode === "chase") chaseDist = Math.min(190, Math.max(18, chaseDist * factor));
+  else if (cameraMode === "orbit") orbitDist = Math.min(1500, Math.max(65, orbitDist * factor));
+}, { passive: false });
+
+// Touch pad bindings
+for (const btn of document.querySelectorAll("[data-hold]")) {
+  const code = btn.dataset.hold;
+  btn.addEventListener("pointerdown", (e) => { e.preventDefault(); heldKeys.add(code); });
+  btn.addEventListener("pointerup", () => heldKeys.delete(code));
+  btn.addEventListener("pointercancel", () => heldKeys.delete(code));
+}
+document.getElementById("pad-fire").addEventListener("click", () => fireFromCraft());
+
+// ---- 6. World Part Integrating Craft, Projectiles, Debris & Buoys at Fixed 60 Hz dt ------------
+
+const dummyMat = new THREE.Matrix4(), dummyPos = new THREE.Vector3(), dummyQuat = new THREE.Quaternion(), dummyScale = new THREE.Vector3();
+
+world.add("gameplay", {
+  phase: "flight",
+  step(t, dt) {
+    const controlCraft = cameraMode !== "free";
+    const roll = controlCraft
+      ? (Number(heldKeys.has("KeyD") || heldKeys.has("ArrowRight")) - Number(heldKeys.has("KeyA") || heldKeys.has("ArrowLeft")))
+      : 0;
+    const pitch = controlCraft
+      ? (Number(heldKeys.has("KeyW") || heldKeys.has("ArrowUp")) - Number(heldKeys.has("KeyS") || heldKeys.has("ArrowDown")))
+      : 0;
+    const boost = controlCraft && (heldKeys.has("ShiftLeft") || heldKeys.has("ShiftRight"));
+
+    const savedAuto = craft.autoSoar;
+    if (cameraMode === "free") craft.autoSoar = true;
+    stepCraft(craft, { roll, pitch, boost }, t, dt, air, ground, flow, law);
+    craft.autoSoar = savedAuto;
+
+    // Update wingtip trails every step
+    const spanHalf = 8.75, cosB = Math.cos(craft.bank), sinB = Math.sin(craft.bank);
+    const netLift = craft.airUpdraft - craft.sinkRate;
+    wingTrails.forEach((tr, idx) => {
+      const side = idx === 0 ? -1 : 1;
+      const wx = craft.position[0] - side * spanHalf * cosB * Math.sin(craft.heading);
+      const wy = craft.position[1] + 0.72 - side * spanHalf * sinB;
+      const wz = craft.position[2] + side * spanHalf * cosB * Math.cos(craft.heading);
+      tr.pts.pop();
+      tr.pts.unshift([wx, wy, wz]);
+      tr.liftHist.copyWithin(1, 0);
+      tr.liftHist[0] = netLift;
+    });
+
+    // Step meteors, debris pieces, buoys, and wind curtains
+    stepProjectiles(projectiles, t, dt, air, ground, flow, law, spawnImpactFX);
+    stepPieces(pieces, t, dt, air.wind, ground);
+    for (let i = 0; i < MAX_PIECES; i++) {
+      if (pieceAges[i] < 10) pieceAges[i] += dt;
+      if (pieceAges[i] > 4.5) pieces.landed[i] = 1;
+    }
+    stepBuoys(buoys, t, dt, air, ground, flow, law);
+    stepCurtains(t, dt);
+
+    // Step explosion flashes & shockwave rings
+    for (let i = blasts.length - 1; i >= 0; i--) {
+      const b = blasts[i];
+      b.age += dt;
+      const u = b.age / b.life;
+      if (u >= 1) {
+        stage.scene.remove(b.flash, b.ring);
+        b.flash.geometry.dispose(); b.flash.material.dispose();
+        b.ring.geometry.dispose(); b.ring.material.dispose();
+        blasts.splice(i, 1);
+        continue;
+      }
+      const coreScale = 1.5 + b.radius * 0.42 * Math.pow(u, 0.42);
+      b.flash.scale.setScalar(coreScale);
+      b.flash.material.opacity = (1 - u) * (1 - u) * 0.85;
+      const ringScale = 2.0 + b.radius * 1.15 * Math.pow(u, 0.55);
+      b.ring.scale.setScalar(ringScale);
+      b.ring.material.opacity = (1 - u) * 0.82;
+    }
+
+    // Reap finished projectile meshes
+    for (let i = projectileMeshes.length - 1; i >= 0; i--) {
+      const pm = projectileMeshes[i];
+      if (!projectiles.some((p) => p.mesh === pm.head)) {
+        stage.scene.remove(pm.head, pm.trailLine);
+        pm.head.geometry.dispose(); pm.head.material.dispose();
+        pm.trailLine.geometry.dispose(); pm.trailLine.material.dispose();
+        projectileMeshes.splice(i, 1);
+      }
+    }
+  },
+  draw() {
+    craftGroup.position.set(...craft.position);
+    craftGroup.rotation.set(-craft.pitch, Math.PI / 2 - craft.heading, craft.bank);
+
+    // Wingtip trails geometry update
+    for (const tr of wingTrails) {
+      for (let i = 0; i < RIBBON_LEN; i++) {
+        const p = tr.pts[i], fade = 1 - i / RIBBON_LEN, lift = clamp(tr.liftHist[i] / 3.5, -1, 1);
+        tr.posArr[i * 3] = p[0]; tr.posArr[i * 3 + 1] = p[1]; tr.posArr[i * 3 + 2] = p[2];
+        const r = lift >= 0 ? (0.18 * (1 - lift) + 0.08) * fade : (0.96) * fade;
+        const g = lift >= 0 ? (0.85 + 0.15 * lift) * fade : (0.62 + 0.2 * (1 + lift)) * fade;
+        const b = lift >= 0 ? (0.88 - 0.2 * lift) * fade : 0.22 * fade;
+        tr.colArr[i * 3] = r; tr.colArr[i * 3 + 1] = g; tr.colArr[i * 3 + 2] = b;
+      }
+      tr.geo.attributes.position.needsUpdate = true;
+      tr.geo.attributes.color.needsUpdate = true;
+    }
+
+    // Projectiles & trails
+    for (const m of projectiles) {
+      m.mesh.position.set(...m.position);
+      const arr = m.trailLine.geometry.attributes.position.array;
+      for (let i = 0; i < 26; i++) {
+        const pt = m.trail[Math.min(i, m.trail.length - 1)];
+        arr[i * 3] = pt[0]; arr[i * 3 + 1] = pt[1]; arr[i * 3 + 2] = pt[2];
+      }
+      m.trailLine.geometry.attributes.position.needsUpdate = true;
+    }
+
+    // Debris instances
+    for (let i = 0; i < MAX_PIECES; i++) {
+      const age = pieceAges[i];
+      if (age >= 4.5) {
+        dummyMat.makeScale(0, 0, 0);
+      } else {
+        const k = i * 3, shrink = Math.max(0.05, 1 - age / 4.5);
+        dummyPos.set(pieces.position[k], pieces.position[k + 1], pieces.position[k + 2]);
+        dummyQuat.setFromEuler(new THREE.Euler(age * 3.1 + i, age * 2.3, i));
+        dummyScale.setScalar(shrink * (pieceWet[i] ? 0.7 : 0.95));
+        dummyMat.compose(dummyPos, dummyQuat, dummyScale);
+      }
+      pieceMesh.setMatrixAt(i, dummyMat);
+    }
+    pieceMesh.instanceMatrix.needsUpdate = true;
+
+    // Buoys & skiffs
+    buoys.forEach((b, idx) => {
+      const mesh = buoyMeshes[idx];
+      if (!mesh) return;
+      mesh.position.set(b.position[0], b.position[1], b.position[2]);
+      const waveTiltX = flow.isWet(b.position[0], b.position[2]) ? Math.sin(world.t * 2.2 + idx) * 0.08 : 0;
+      const waveTiltZ = flow.isWet(b.position[0], b.position[2]) ? Math.cos(world.t * 1.9 + idx) * 0.08 : 0;
+      mesh.rotation.set(waveTiltX, -b.heading, waveTiltZ);
+    });
+
+    // Cursor / nose aim reticle
+    raycaster.setFromCamera(pointerNDC, stage.camera);
+    const hit = raycastWorld(raycaster.ray.origin, raycaster.ray.direction);
+    if (hit && Math.hypot(hit[0], hit[2]) < ISLAND_SIZE * 0.48) {
+      pointerAimHit = hit;
+      reticle.visible = true;
+      reticle.position.set(hit[0], hit[1] + 0.45, hit[2]);
+      reticle.scale.setScalar(law.craterRadius);
+      reticle.userData.mat.color.setHex(cannonMode === "dam" ? 0xf97316 : 0x2dd4bf);
+    } else {
+      reticle.visible = false;
+    }
+  },
+  setOn() {},
+  setDrawn(on) { craftGroup.visible = on; },
+  dispose() {},
+});
+
+// ---- 7. HUD Controls, Live Physics Law Bar, and Thoughtscape Settings Panel --------------------
+
+let activeFormulaKey = law.formulaKey || "glide";
+const selInput = document.getElementById("sel-input");
+const statusEl = document.getElementById("law-status");
+
+function syncFormulaHUD() {
+  const f = LAW_FORMULAS[activeFormulaKey] ?? LAW_FORMULAS.glide;
+  const mathEl = document.getElementById("hud-math-html");
+  mathEl.innerHTML = f.html;
+  mathEl.dataset.tex = f.tex;
+  document.getElementById("hud-sel-expr").textContent = f.sel;
+  for (const btn of document.querySelectorAll("[data-formula]")) {
+    btn.classList.toggle("active", btn.dataset.formula === activeFormulaKey);
+  }
+}
+
+function selectPreset(presetId) {
+  const next = PRESETS[presetId];
+  if (!next) return;
+  Object.assign(law, next);
+  activeFormulaKey = next.formulaKey;
+  sky.setHour(law.hour);
+  // Gently ease chase airspeed into new planet's polar range
+  if (presetId === "titan" && craft.airspeed > 20) craft.airspeed = 12;
+  if (presetId !== "titan" && craft.airspeed < 18) craft.airspeed = 26;
+  if (presetId === "tsunami") {
+    // Immediate tsunami bore strike along the outer lagoon reef entrance too!
+    flow.add(220, 0, 75, 22000);
+  }
+  selInput.value = formatLawSel(law);
+  for (const btn of document.querySelectorAll("[data-preset]")) {
+    btn.classList.toggle("active", btn.dataset.preset === presetId);
+  }
+  syncFormulaHUD();
+  statusEl.className = "law-status";
+  statusEl.textContent = `Loaded preset: ${next.name} (g = ${law.g} m/s², ρ/ρ₀ = ${law.rhoRel})`;
+}
+
+for (const btn of document.querySelectorAll("[data-preset]")) {
+  btn.addEventListener("click", () => selectPreset(btn.dataset.preset));
+}
+for (const btn of document.querySelectorAll("[data-formula]")) {
+  btn.addEventListener("click", () => {
+    activeFormulaKey = btn.dataset.formula;
+    syncFormulaHUD();
+  });
+}
+
+document.getElementById("sel-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const res = applySelOverride(selInput.value, law);
+  if (!res.ok) {
+    statusEl.className = "law-status err";
+    statusEl.textContent = res.error;
+    return;
+  }
+  selInput.value = formatLawSel(law);
+  statusEl.className = "law-status";
+  statusEl.textContent = `Applied .sel law (${res.updated.join(", ")}) — live at 60 Hz`;
+});
+
+function togglePilot() {
+  craft.autoSoar = !craft.autoSoar;
+  const btn = document.getElementById("btn-pilot");
+  btn.classList.toggle("active", craft.autoSoar);
+  btn.innerHTML = `Pilot: ${craft.autoSoar ? "@ Auto-Soar" : "Manual"} <kbd>G</kbd>`;
+}
+
+function toggleCannonMode() {
+  cannonMode = cannonMode === "carve" ? "dam" : "carve";
+  const btn = document.getElementById("btn-cannon");
+  btn.classList.toggle("warn", cannonMode === "dam");
+  btn.innerHTML = `Cannon: ${cannonMode === "dam" ? "Raise Dam" : "Carve Crater"} <kbd>X</kbd>`;
+  activeFormulaKey = "crater";
+  syncFormulaHUD();
+}
+
+function dropBuoyFromCraft() {
+  const bx = clamp(craft.position[0], -490, 490), bz = clamp(craft.position[2], -490, 490);
+  const surf = Math.max(ground.height(bx, bz), flow.isWet(bx, bz) ? flow.surface(bx, bz) : -Infinity);
+  const y = Math.max(surf + 2.5, Math.min(craft.position[1] - 2, surf + 18));
+  const b = addBuoyEntity(bx, bz, y, buoys.length % 2 ? "skiff" : "buoy");
+  if (flow.isWet(bx, bz)) flow.strike(bx, bz, 10, 0.75);
+  activeFormulaKey = "buoy";
+  syncFormulaHUD();
+  statusEl.className = "law-status";
+  statusEl.textContent = `Dropped buoyant ${b.kind} at (${bx.toFixed(0)}, ${bz.toFixed(0)})`;
+  return b;
+}
+
+function breachBarrierSandbar() {
+  // Precision strike right on the +1.55 m golden barrier sandbar (38, 0) separating the lagoon from the -8 m caldera!
+  fireAtPoint([46, ground.height(46, 0), 0], "carve", 48, 9.8);
+  activeFormulaKey = "swe";
+  syncFormulaHUD();
+  statusEl.className = "law-status";
+  statusEl.textContent = "Pulse fired at coastal barrier sandbar (38, 0) — watch shallow water flood the caldera!";
+}
+
+function resetWorld() {
+  ground.reset();
+  flow.resetWater();
+  for (const edge of ["-x", "+x", "-z", "+z"]) flow.setEdgeLevel(edge, 0);
+  Object.assign(craft, createCraft(ground, law));
+  resetWingTrails();
+  seedInitialBuoys();
+  statusEl.className = "law-status";
+  statusEl.textContent = "Reset volcanic archipelago, lagoon water ledger, buoys, and craft";
+}
+
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+document.getElementById("btn-camera").addEventListener("click", () =>
+  setCameraMode(CAMERA_MODES[(CAMERA_MODES.indexOf(cameraMode) + 1) % CAMERA_MODES.length]));
+document.getElementById("btn-pilot").addEventListener("click", togglePilot);
+document.getElementById("btn-cannon").addEventListener("click", toggleCannonMode);
+document.getElementById("btn-fire").addEventListener("click", () => fireFromCraft());
+document.getElementById("btn-breach").addEventListener("click", breachBarrierSandbar);
+document.getElementById("btn-buoy").addEventListener("click", dropBuoyFromCraft);
+document.getElementById("btn-reset").addEventListener("click", resetWorld);
+
+createSettingsPanel([
+  ...[["refine", "finer mesh"], ["smooth", "curved surface"], ["shadows", "sun and soft shadows"], ["material", "rock, grain and wet shore"], ["plants", "trees and boulders"]]
+    .map(([eff, name]) => ({ group: "Terrain", name, on: true, change: (on) => terrainView.setEffect(eff, on) })),
+  ...[["foam", "foam"], ["ribbons", "ribbons along the flow"], ["caustics", "light on the bed"], ["glints", "sun glints"]]
+    .map(([eff, name]) => ({ group: "Water", name, on: true, change: (on) => waterView.setEffect(eff, on) })),
+  { group: "Air & Sky", name: "wind field", on: true, change: (on) => world.set("air", on) },
+  { group: "Air & Sky", name: "ridge-lift curtains", on: !reducedMotion, change: (on) => { curtainLines.visible = on; } },
+  ...(reducedMotion ? [] : [{ group: "Air & Sky", name: "wind streamers", on: true, change: (on) => world.set("streamers", on) }]),
+  { group: "Air & Sky", name: "wind-bent grass", on: true, change: (on) => world.set("grass", on) },
+  ...[["layers", "clouds"], ["depth", "volumetric depth"], ["shadows", "cloud shadows"]]
+    .map(([eff, name]) => ({ group: "Clouds", name, on: true, change: (on) => mountClouds().setEffect(eff, on) })),
+]);
+
+// Initialize UI & run first frame immediately (< 300 ms zero-wait boot!)
+selInput.value = formatLawSel(law);
+syncFormulaHUD();
+for (const btn of document.querySelectorAll("[data-preset]")) {
+  btn.classList.toggle("active", btn.dataset.preset === initialPreset);
+}
+
+world.advance(world.dt);
+updateCamera(1 / 60);
+world.draw({ camera: stage.camera });
+stage.renderer.render(stage.scene, stage.camera);
+const bootMs = performance.now() - bootT0;
+setTimeout(mountClouds, 0);
+
+let fpsFrames = 0, fpsAccum = 0, shownFps = 60, hudTimer = 0;
+const stepTimes = [];
+
+stage.frame((seconds) => {
+  const t0 = performance.now();
+  const dtClamped = Math.min(seconds || 1 / 60, 0.1);
+  world.advance(dtClamped);
+  updateCamera(dtClamped);
+  world.draw({ camera: stage.camera });
+  const elapsedMs = performance.now() - t0;
+  stepTimes.push(elapsedMs);
+  if (stepTimes.length > 240) stepTimes.shift();
+
+  if (seconds > 0 && seconds < 0.09) {
+    fpsFrames++;
+    fpsAccum += seconds;
+    if (fpsAccum >= 0.35) {
+      shownFps = Math.round(fpsFrames / fpsAccum);
+      fpsFrames = 0;
+      fpsAccum = 0;
+    }
+  }
+  hudTimer += dtClamped;
+  if (hudTimer >= 0.12) {
+    hudTimer = 0;
+    document.getElementById("hud-fps").textContent = String(shownFps);
+    document.getElementById("hud-speed").textContent = craft.airspeed.toFixed(1);
+    document.getElementById("hud-alt").textContent = Math.max(0, craft.position[1]).toFixed(0);
+    const netLift = craft.airUpdraft - craft.sinkRate;
+    const varioEl = document.getElementById("hud-vario");
+    varioEl.textContent = `${netLift >= 0 ? "+" : ""}${netLift.toFixed(1)}`;
+    document.getElementById("hud-vario-wrap").className = `stat ${netLift >= 0 ? "lift-up" : "lift-down"}`;
+    document.getElementById("hud-energy").textContent = craft.specificEnergy.toFixed(0);
+    const led = flow.ledger();
+    const expected = led.start + led.tideIn - led.tideOut + led.added - led.removed;
+    const relErr = led.now > 0 ? Math.abs(led.now - expected) / led.now : 0;
+    document.getElementById("hud-vol").textContent = relErr.toExponential(1);
+  }
+});
+
+// Expose structured handle for headless Chrome tests, benchmarks, and developer inspection
+window.__island = {
+  bootMs,
+  stage,
+  world,
+  ground,
+  flow,
+  air,
+  sky,
+  get clouds() { return mountClouds(); },
+  terrainView,
+  waterView,
+  law,
+  craft,
+  buoys,
+  projectiles,
+  stepTimes,
+  selectPreset,
+  applySel: (txt) => { selInput.value = txt; document.getElementById("sel-form").requestSubmit(); },
+  fireAtPoint,
+  fireFromCraft,
+  breachBarrierSandbar,
+  dropBuoyFromCraft,
+  setCameraMode,
+  togglePilot,
+  toggleCannonMode,
+  resetWorld,
+};
+</script>
+</body>
+</html>

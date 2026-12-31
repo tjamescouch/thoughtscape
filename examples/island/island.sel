@@ -1,0 +1,160 @@
+-- Thoughtscape Flagship World: Volcanic Archipelago, Shallow-Water Lagoon,
+-- 3D Ridge-Lift Wind, Parameterized Polar Glider, Ballistic Meteor & Buoyant Bodies.
+-- Single mathematical source in Selection Calculus (.sel).
+-- Compiled via engine/tools/compile_sel.py into examples/island/gen/island.{mjs,glsl.mjs}
+-- and cross-checked offline against upstream Python sel in examples/island/check.mjs.
+
+-- compile: range x -576 576
+-- compile: range z -576 576
+-- compile: range seed 0 1000
+-- compile: range ox -80 80
+-- compile: range oz -80 80
+-- compile: range radius 4 60
+-- compile: range depth -18 18
+-- compile: range h 0 30
+-- compile: range hl 0 25
+-- compile: range hr 0 25
+-- compile: range hs 0 25
+-- compile: range q -80 80
+-- compile: range ul -20 20
+-- compile: range ur -20 20
+-- compile: range vl -20 20
+-- compile: range vr -20 20
+-- compile: range a 0.1 30
+-- compile: range e -20 20
+-- compile: range bl -25 25
+-- compile: range br -25 25
+-- compile: range dm -4 4
+-- compile: range dp -4 4
+-- compile: range de -4 4
+-- compile: range dh -4 4
+-- compile: range u0 -40 40
+-- compile: range uc -40 40
+-- compile: range flux_out -15 15
+-- compile: range dt_dx 0.0005 0.05
+-- compile: range w 0 0.5
+-- compile: range g 0.5 25
+-- compile: range speed_mag 0 25
+-- compile: range wind_stress -0.02 0.02
+-- compile: range drag_c 0 0.05
+-- compile: range dt 0.002 0.05
+-- compile: range r2 0 4
+-- compile: range agl 0 350
+-- compile: range t 0 2000
+-- compile: range w0 -25 25
+-- compile: range wz0 -25 25
+-- compile: range swirl 0 8
+-- compile: range ux -25 25
+-- compile: range uz -25 25
+-- compile: range gx -2 2
+-- compile: range gz -2 2
+-- compile: range bed -25 140
+-- compile: range sea -5 8
+-- compile: range thermal_gain 0 5
+-- compile: range airspeed 2 55
+-- compile: range bank -0.78 0.78
+-- compile: range rho_rel 0.2 6
+-- compile: range v_prev 4 55
+-- compile: range v_next 4 55
+-- compile: range v_mean 4 55
+-- compile: range bank_mean -0.78 0.78
+-- compile: range climb_air -12 12
+-- compile: range y -10 500
+-- compile: range from_val -1 55
+-- compile: range to_val -1 55
+-- compile: range rate 0.2 10
+-- compile: range v -120 120
+-- compile: range wind_v -25 25
+-- compile: range accel -25 5
+-- compile: range slip 0 140
+-- compile: range drag_k 0 0.15
+-- compile: range water_y -8 12
+-- compile: range sub 0 1
+-- compile: range buoy_ratio 1.1 4
+-- compile: range damp_y 0 8
+-- compile: range vy -20 20
+-- compile: range vh -20 20
+-- compile: range u_water -12 12
+-- compile: range w_air -25 25
+-- compile: range c_water 0.1 10
+-- compile: range c_air 0.01 4
+
+-- ---- 1. Procedural Volcanic Archipelago & Breachable Caldera Lagoon ----------------------------
+-- Domain: 1152 m x 1152 m (-576..576). Open ocean surrounds the island on all four edges (bed < -14 m).
+-- Features:
+--   * Sweeping volcanic caldera rim (peaks 115..142 m) around (-55, 0), open to the east via a low barrier spit
+--   * Inner sunken caldera meadow around (-85, -10) sitting below sea level (-4.8 m), held dry behind the +2.1 m barrier spit at (24, -4)
+--   * East turquoise coastal lagoon around (125, 10) (-5.4 m deep) opening through a reef channel (235, 18) to the sea
+--   * North & South soaring headlands and two outer sea-stack islets for high-speed ridge slaloms
+
+archipelago(x, z, seed) = -18.0 + 22.0 * exp(-((x + 20.0)^2 / (330.0^2) + z^2 / (295.0^2))) + (132.0 + 10.0 * sin(seed * 1.31)) * exp(-(((x + 215.0 + 12.0 * cos(seed * 0.73)) / 88.0)^2 + ((z - 8.0) / 170.0)^2)) + (98.0 + 8.0 * cos(seed * 1.77)) * exp(-(((x + 65.0) / 145.0)^2 + ((z + 158.0 + 10.0 * sin(seed * 0.91)) / 82.0)^2)) + (94.0 + 8.0 * sin(seed * 2.09)) * exp(-(((x + 60.0) / 145.0)^2 + ((z - 158.0 - 10.0 * cos(seed * 1.13)) / 82.0)^2)) + 56.0 * exp(-(((x - 92.0) / 74.0)^2 + ((z + 126.0) / 68.0)^2)) + 54.0 * exp(-(((x - 92.0) / 74.0)^2 + ((z - 124.0) / 68.0)^2)) - 21.5 * exp(-(((x + 56.0) / 56.0)^2 + (z / 62.0)^2)) - 5.1 * exp(-(((x - 42.0) / 46.0)^2 + (z / 34.0)^2)) - 9.2 * exp(-(((x - 115.0) / 58.0)^2 + (z / 68.0)^2)) - 7.5 * exp(-(((x - 205.0) / 75.0)^2 + (z / 54.0)^2)) + (62.0 + 6.0 * cos(seed * 2.41)) * exp(-(((x - 285.0) / 56.0)^2 + ((z + 215.0) / 54.0)^2)) + (56.0 + 6.0 * sin(seed * 1.93)) * exp(-(((x + 275.0) / 54.0)^2 + ((z - 250.0) / 58.0)^2)) + 2.6 * sin(0.017 * x + 0.013 * z + seed * 0.7) * cos(0.015 * z - 0.011 * x + seed * 1.1) * exp(-((x^2 + z^2) / (360.0^2))) + 0.95 * sin(0.049 * x - 0.043 * z + seed * 1.9) * exp(-((x^2 + z^2) / (340.0^2))) - 10.0 * (1.0 - exp(-(((x / 470.0)^2 + (z / 470.0)^2)^4)))
+
+archipelago_gx(x, z, seed) = '[x] archipelago(x, z, seed)
+archipelago_gz(x, z, seed) = '[z] archipelago(x, z, seed)
+
+-- Smooth C^1 compact crater / volcanic mound impulse (positive depth lowers ground; negative depth raises a dam).
+-- Exact zero height and zero gradient at radius >= 2 * R.
+crater_delta(ox, oz, radius, depth) = depth * exp(-(ox^2 + oz^2) / (0.65 * radius^2)) * max(0.0, 1.0 - ((ox^2 + oz^2) / (4.0 * radius^2))^4)^2
+crater_delta_gx(ox, oz, radius, depth) = '[ox] crater_delta(ox, oz, radius, depth)
+crater_delta_gz(ox, oz, radius, depth) = '[oz] crater_delta(ox, oz, radius, depth)
+
+-- ---- 2. Parameterized-Gravity Shallow-Water Solver (Audusse + Rusanov + Heun) ------------------
+swe_dry = 0.001
+swe_film = 0.01
+swe_sharp = 1.3
+
+swe_speed(h, q) = select(h < swe_dry, 0.0, q / max(h, swe_dry))
+swe_gentle(dm, dp) = select(dm * dp < 0.0, 0.0, select(dm + dp < 0.0, -1.0, 1.0) * min(min(swe_sharp * abs(dm), swe_sharp * abs(dp)), 0.5 * abs(dm + dp)))
+swe_above(h, e, bl, br) = min(h, max(0.0, e - max(bl, br)))
+swe_c(h, g) = sqrt(max(g, 0.0) * max(h, 0.0))
+swe_quick(hl, ul, hr, ur, g) = max(abs(ul) + swe_c(hl, g), abs(ur) + swe_c(hr, g))
+swe_flux_h(hl, ul, hr, ur, a) = 0.5 * (hl * ul + hr * ur) - 0.5 * a * (hr - hl)
+swe_flux_q(hl, ul, hr, ur, a, g) = 0.5 * (hl * ul * ul + 0.5 * g * hl * hl + hr * ur * ur + 0.5 * g * hr * hr) - 0.5 * a * (hr * ur - hl * ul)
+swe_flux_v(hl, ul, vl, hr, ur, vr, a) = 0.5 * (hl * ul * vl + hr * ur * vr) - 0.5 * a * (hr * vr - hl * vl)
+swe_step_push(h, hs, g) = 0.5 * g * (h * h - hs * hs)
+swe_bed_push(h, de, dh, g) = g * h * (de - dh)
+swe_stage(u0, uc, flux_out, dt_dx, w) = w * u0 + (1.0 - w) * (uc - dt_dx * flux_out)
+swe_rub(q, h, speed_mag, wind_stress, drag_c, dt) = select(h < swe_dry, 0.0, (q + dt * wind_stress) / (1.0 + dt * drag_c * speed_mag / max(h, swe_dry)))
+swe_heap(r2) = max(0.0, 1.0 - r2)^2
+swe_dent(r2) = (1.0 - r2) * max(0.0, 1.0 - 0.25 * r2)^2
+
+-- ---- 3. 3D Terrain-Deflected Wind & Topographic Ridge Updraft ----------------------------------
+air_top = 220.0
+air_low(agl) = min(max(agl, 0.0), air_top)
+air_shear(agl) = 0.58 + 0.0042 * (air_low(agl) - air_low(agl)^2 / (2.0 * air_top))
+air_gust(x, z, agl, t, w0, wz0) = (1.0 - air_low(agl) / air_top)^2 * 0.16 * sin(0.021 * (x - w0 * t) + 0.016 * (z - wz0 * t))
+air_eddy_x(x, z, agl, t, swirl) = swirl * (0.62 * sin(0.014 * z + 0.021 * air_low(agl) + 0.19 * t) * cos(0.011 * x) + 0.34 * cos(0.009 * z - 0.028 * air_low(agl) + 0.13 * t))
+air_eddy_z(x, z, agl, t, swirl) = swirl * (0.0 - 0.52 * cos(0.014 * z + 0.021 * air_low(agl) + 0.19 * t) * sin(0.011 * x) - 0.34 * sin(0.010 * x + 0.024 * air_low(agl) + 0.17 * t))
+air_wx(x, z, agl, t, w0, wz0, swirl) = w0 * air_shear(agl) * (1.0 + air_gust(x, z, agl, t, w0, wz0)) + air_eddy_x(x, z, agl, t, swirl)
+air_wz(x, z, agl, t, w0, wz0, swirl) = wz0 * air_shear(agl) * (1.0 + air_gust(x, z, agl, t, w0, wz0)) + air_eddy_z(x, z, agl, t, swirl)
+air_follow(agl) = exp(0.0 - max(agl - 1.0, 0.0) / 78.0)
+air_shore_mask(bed, sea) = exp(0.0 - max(sea - bed, 0.0) / 2.5)
+ridge_updraft(ux, uz, gx, gz, agl) = air_follow(agl) * (ux * gx + uz * gz)
+air_thermal(agl, gx, gz, thermal_gain) = thermal_gain * (gx^2 + gz^2) / (gx^2 + gz^2 + 0.06) * (max(agl, 0.0) / 85.0) * exp(1.0 - max(agl, 0.0) / 85.0)
+air_wy(x, z, agl, t, ux, uz, gx, gz, swirl, thermal_gain) = ridge_updraft(ux, uz, gx, gz, agl) + (1.0 - air_follow(agl)) * 0.26 * swirl * cos(0.016 * x) * sin(0.015 * z + 0.12 * t) + air_thermal(agl, gx, gz, thermal_gain)
+
+-- ---- 4. Parameterized Aerodynamic Ridge-Soaring Polar & Specific Energy ------------------------
+g_earth = 9.81
+glide_ld = 34.0
+glide_v_ref = 26.0
+glide_bank_max = 0.7853981633974483
+
+glide_v_trim(g, rho_rel) = glide_v_ref * sqrt(max(g, 0.1) / (g_earth * max(rho_rel, 0.05)))
+glide_sink(airspeed, bank, g, rho_rel) = glide_v_trim(g, rho_rel) / (2.0 * glide_ld) * ((airspeed / glide_v_trim(g, rho_rel))^3 + glide_v_trim(g, rho_rel) / (max(airspeed, 2.0) * max(cos(bank)^2, 0.12)))
+glide_turn(airspeed, bank, g) = g * sin(bank) / (max(cos(bank), 0.25) * max(airspeed, 2.0))
+energy_height(y, airspeed, g) = y + airspeed^2 / (2.0 * max(g, 0.1))
+glide_climb(v_prev, v_next, v_mean, bank_mean, dt, g, rho_rel) = 0.0 - glide_sink(v_mean, bank_mean, g, rho_rel) - (v_next^2 - v_prev^2) / (2.0 * max(g, 0.1) * max(dt, 0.0001))
+glide_horiz(v_mean, climb_air) = sqrt(max(v_mean^2 - climb_air^2, 0.0))
+glide_ramp(from_val, to_val, rate, dt) = from_val + min(max(to_val - from_val, 0.0 - rate * dt), rate * dt)
+
+-- ---- 5. Quadratic-Drag Ballistic Step & Archimedes Buoyant Hydro-Aerodynamic Body --------------
+ballistic_vel(v, wind_v, accel, slip, drag_k, dt) = wind_v + (v - wind_v + accel * dt) / (1.0 + drag_k * slip * dt)
+
+buoy_submerged(y, water_y, radius) = min(1.0, max(0.0, (water_y - (y - radius)) / (2.0 * max(radius, 0.05))))
+buoy_vy(vy, g, sub, buoy_ratio, damp_y, dt) = (vy + g * (buoy_ratio * sub - 1.0) * dt) / (1.0 + damp_y * sub * dt)
+buoy_vh(vh, u_water, w_air, sub, c_water, c_air, dt) = (vh + (c_water * sub * u_water + c_air * (1.0 - 0.5 * sub) * w_air) * dt) / (1.0 + (c_water * sub + c_air * (1.0 - 0.5 * sub)) * dt)
+
+-- compile: skip best_trim
+-- Instantaneous @ selection: bank and airspeed minimizing aerodynamic sink rate under current gravity and air density.
+best_trim(g, rho_rel) = @[u: [2]] glide_sink(u[1], u[0], g, rho_rel)
+  st u[0] >= 0.0 - glide_bank_max, glide_bank_max >= u[0], u[1] >= 2.0, 52.0 >= u[1]
