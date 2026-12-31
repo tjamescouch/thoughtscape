@@ -176,6 +176,34 @@ describe("the water, on the card and drawn", { skip: noChrome }, () => {
     assert.deepEqual(p.problems, []);
   });
 
+  test("the path that carries the pattern starts afresh in turn, so the pattern is never stretched far", async (t) => {
+    const p = await page(t);
+    const seen = await p.run(() => {
+      const water = stream({ u: 0.9, w: -0.5 }), view = makeWaterView(stage, water, { biome: biome("beach") }), of = stage.scene.getObjectByName("sheet").material.uniforms;
+      const turn = 8 * Math.sqrt(of.tsFine.value), most = [0, 0], fresh = [[], []], middle = (water.cells * (water.cells >> 1) + (water.cells >> 1)) * 4;
+      const was = [0, 0];
+      for (let n = 0; n * dt < 3 * turn; n++) {
+        view.step(n * dt, dt); view.draw({ t: n * dt, blend: 1, camera: stage.camera });
+        const gone = of.tsNowGone.value.image.data;
+        for (const copy of [0, 1]) {
+          const far = Math.hypot(gone[middle + copy * 2], gone[middle + copy * 2 + 1]);
+          most[copy] = Math.max(most[copy], far);
+          if (far < was[copy]) fresh[copy].push((n + 1) * dt / turn);
+          was[copy] = far;
+        }
+      }
+      return { most, fresh, far: Math.hypot(0.9, 0.5) * turn, step: dt / turn };
+    });
+    t.diagnostic(JSON.stringify(seen));
+    seen.fresh.forEach((times, copy) => {
+      assert.ok(seen.most[copy] > 0.9 * seen.far && seen.most[copy] < 1.01 * seen.far, `copy ${copy} is carried ${seen.most[copy]} m, and ${seen.far} m is one turn`);
+      assert.ok(times.length >= 2, `copy ${copy} started afresh at ${times}`);
+      // a copy is unseen at a whole turn, and the other at a half
+      for (const at of times) assert.ok(Math.abs((at + copy / 2) - Math.round(at + copy / 2)) < 2.1 * seen.step, `copy ${copy} started afresh ${at} turns in, while it was seen`);
+    });
+    assert.deepEqual(p.problems, []);
+  });
+
   test("for a person who asked for reduced motion the ripples, the foam's pattern and the light on the bed hold still", async (t) => {
     const p = await page(t), moves = () => p.run(() => {
       const water = stream({ depth: 0.12, u: 1 }), view = makeWaterView(stage, water, { biome: biome("beach") }), out = {};

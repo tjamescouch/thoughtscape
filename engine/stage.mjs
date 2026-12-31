@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { biome } from "./biomes.mjs";
 
-const FLY = {                    // where each key goes: ahead, right, up. By place on the keyboard, whatever its letters
+const FLY = {                  // where each key goes: ahead, right, up. By place on the keyboard, whatever its letters
   KeyW: [1, 0, 0], ArrowUp: [1, 0, 0], KeyS: [-1, 0, 0], ArrowDown: [-1, 0, 0],
   KeyD: [0, 1, 0], ArrowRight: [0, 1, 0], KeyA: [0, -1, 0], ArrowLeft: [0, -1, 0],
   KeyE: [0, 0, 1], KeyQ: [0, 0, -1],
@@ -79,6 +79,54 @@ export function createStage(canvas) {
   undo.push(() => watch.disconnect());
   fit();
 
+  // ---- a graphics card that lets go of the page, as one may after sleep or a driver's fault ----
+  // What the parts keep on the card is gone for good then, so there is no going on: say so once, and what to do.
+  let lost = null;
+  on(canvas, "webglcontextlost", () => {
+    if (lost) return;
+    renderer.setAnimationLoop(null);
+    lost = document.createElement("p");
+    lost.setAttribute("role", "alert");
+    lost.style.cssText = "position:fixed;inset:0;margin:auto;width:max-content;max-width:calc(100vw - 48px);height:max-content;box-sizing:border-box;padding:14px 18px;border-radius:12px;"
+      + "background:rgba(10,15,23,.97);border:1px solid rgba(94,234,212,.38);color:#e2e8f0;font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace";
+    lost.textContent = "The graphics card stopped drawing this page. Reload the page to start again.";
+    document.body.append(lost);
+  });
+  undo.push(() => lost?.remove());
+
+  // ---- a change of camera that melts, since a picture that jumps is a flash ----
+  let melting = null;
+  function endMelt() {
+    if (!melting) return;
+    scene.remove(melting.sheet);
+    melting.sheet.geometry.dispose(); melting.sheet.material.dispose(); melting.was.dispose();
+    melting = null;
+  }
+  function cut(seconds) {
+    if (lost || renderer.xr.isPresenting) return;
+    renderer.render(scene, camera);                        // the last picture again, as the canvas no longer has it; with what is left of one that still melts
+    const { x, y } = renderer.getDrawingBufferSize(new THREE.Vector2()), was = new THREE.FramebufferTexture(x, y);
+    renderer.copyFramebufferToTexture(new THREE.Vector2(), was);
+    endMelt();
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+      uniforms: { was: { value: was }, much: { value: 1 } }, transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
+      vertexShader: "varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+      fragmentShader: "uniform sampler2D was; uniform float much; varying vec2 at; void main() { gl_FragColor = vec4(texture2D(was, at).rgb, much); }",
+    }));
+    sheet.frustumCulled = false;
+    sheet.renderOrder = Infinity;
+    scene.add(sheet);
+    melting = { was, sheet, seconds, gone: 0 };
+  }
+  function melt(seconds) {
+    if (!melting) return;
+    const k = Math.min(1, melting.gone / melting.seconds);
+    if (k === 1) return endMelt();
+    melting.sheet.material.uniforms.much.value = 1 - k * k * (3 - 2 * k);
+    melting.gone += Math.min(seconds, 0.1);                // a slow frame does not turn it into a jump
+  }
+  undo.push(endMelt);
+
   let last = null;
   on(document, "visibilitychange", () => { last = null; });   // time spent hidden is not time a slow machine lost
 
@@ -89,15 +137,20 @@ export function createStage(canvas) {
     /** Call back before every frame with the seconds since the last one, then draw the scene. null stops. */
     frame(callback) {
       last = null;
+      if (lost) return;
       renderer.setAnimationLoop(callback && ((now) => {
         const seconds = last === null ? 0 : Math.max(0, now - last) / 1000;
         last = now;
         fit();
         fly(seconds);
         callback(seconds);
+        melt(seconds);
         renderer.render(scene, camera);
       }));
     },
+
+    /** Keep the picture as it is now, and let it melt into the next ones over so many seconds. Call it before the camera moves. */
+    cut,
 
     /** A target from gpu.mjs as a texture that three.js materials can sample. The target still owns it. */
     texture(target) {

@@ -40,6 +40,6 @@ depends on:
 - slopes agree with `sel`'s derivative within `1e-9`
 - sand is accounted for: ground now equals ground at the start, plus piled, less dug, less what the water is carrying or has carried off the edge, within `1e-9` of the total
 - after `slump` settles, no slope of loose sand is steeper than the resting slope by more than `1%`
-- an edit changes `version`, and the water reads the new ground on its next step [partial: the sea bed's `refresh()` takes up what changed; there is no water yet to call it]
+- an edit changes `version`, and the water reads the new ground on its next step
 - how much finished mesh is built in a step is a count, not a time, so two machines build it in the same order. it is `770` mesh points; what changed since is worked out too, and with it a step's most is `4225` for an island and `16641` for loose sand. each mesh worked on in the step ends with a whole row, so it may pass that by a row of each
 - loose sand moves by adding, multiplying, dividing and square roots alone, so every browser moves the same grains from the same start; an island's heights use sines and exponentials, so between browsers they may differ in the last digit

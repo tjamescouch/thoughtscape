@@ -65,6 +65,10 @@ describe("the ground, drawn", { skip: noChrome }, () => {
         stage.gl.readPixels(0, 0, width, height, stage.gl.RGBA, stage.gl.UNSIGNED_BYTE, out);
         return out;
       };
+      /** Step until the mesh is this fine, or say that it never gets there. */
+      window.refine = (view, side, step = () => view.step(0, 1 / 60)) => {
+        for (let i = 0; view.side < side; i++) { if (i === 2000) throw new Error(`the mesh stays at ${view.side} a side, not ${side}`); step(i); }
+      };
       window.differ = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return s / a.length; };
     });
     return p;
@@ -76,7 +80,7 @@ describe("the ground, drawn", { skip: noChrome }, () => {
       const ground = makeIsland({ seed: 31337, craters: [{ x: 10, z: 20, radius: 30, depth: 9 }] }), view = make(ground), out = [];
       const say = (what) => out.push({ what, side: view.side, ...misses(view, ground) });
       say("at once");
-      for (const side of [129, 257, 385]) { while (view.side < side) view.step(0, 1 / 60); say("refined"); }
+      for (const side of [129, 257, 385]) { refine(view, side); say("refined"); }
       const before = [drawn(view, 385), drawn(view, 385, "tsUp")];
       const ids = [ground.addCrater(-40, 60, 16, 5.5), ground.addCrater(300, -200, 34, 12)];
       view.step(0, 1 / 60); say("cratered, one step later");
@@ -101,10 +105,10 @@ describe("the ground, drawn", { skip: noChrome }, () => {
     const p = await withGround(t);
     const seen = await p.run(() => [[1, -300], [4, -250]].map(([craters, z]) => {
       const ground = makeIsland({ seed: 31337 }), view = make(ground), out = [];
-      while (view.side < 257) view.step(0, 1 / 60);
+      refine(view, 257);
       steps(view, 100);
       for (let i = 0; i < craters; i++) ground.addCrater((i - craters / 2) * 90, z - i * 20, 34, 15);
-      while (view.side < 385) view.step(0, 1 / 60);
+      refine(view, 385);
       for (let i = 0; i < 3; i++) { out.push(misses(view, ground).worst); view.step(0, 1 / 60); }
       view.dispose();
       return out;
@@ -117,12 +121,12 @@ describe("the ground, drawn", { skip: noChrome }, () => {
     const seen = await p.run(() => {
       const out = {};
       const swap = (name, ground, view, side, change) => {
-        for (let i = 0; view.side < side; i++) { if (i > 2000) throw new Error(name + " never reached " + side); change(i); view.step(0, 1 / 60); }
+        refine(view, side, (i) => { change(i); view.step(0, 1 / 60); });
         out[name] = misses(view, ground).worst;
         view.dispose();
       };
       const island = makeIsland({ seed: 31337 }), view = make(island);
-      while (view.side < 257) view.step(0, 1 / 60);
+      refine(view, 257);
       steps(view, 110);
       const at = [[-420, -300], [400, -280], [-100, -200], [200, -220], [-300, -100], [300, 60]];
       swap("six craters", island, view, 385, (i) => { if (i % 6 === 0 && i / 6 < at.length) island.addCrater(...at[i / 6], 34, 15.3); });
@@ -167,7 +171,7 @@ describe("the ground, drawn", { skip: noChrome }, () => {
         const view = make(ground);
         view.setEffect("plants", false);                      // they ask for heights of their own
         const step = () => { asked = 0; view.step(0, 1 / 60); most = Math.max(most, asked); };
-        while (view.side < from) step();
+        refine(view, from, step);
         for (let i = 0; i < 300; i++) { change(island, i); step(); }
         const then = { side: view.side, worst: misses(view, island).worst };
         for (let i = 0; i < 500; i++) step();
@@ -323,7 +327,7 @@ describe("the ground, drawn", { skip: noChrome }, () => {
       });
     });
     assert.ok(bed < 60, `the bed's brightest place is ${bed} of 255 in every colour`);
-    assert.ok(damp > 150, `damp ground's brightest place is ${damp}`);
+    assert.ok(damp > 185, `damp ground's brightest place is ${damp}`);
   });
 
   test("jungle is a forest, and nothing grows where leaves would be red", async (t) => {

@@ -66,7 +66,7 @@ export function createGpu(gl) {
     const shader = gl.createShader(type);
     gl.shaderSource(shader, source);
     gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS) && !gl.isContextLost()) {
       const why = gl.getShaderInfoLog(shader);
       gl.deleteShader(shader);
       throw new Error(`the shader does not compile: ${why}`);
@@ -90,7 +90,7 @@ export function createGpu(gl) {
       gl.attachShader(program, fragment);
       gl.linkProgram(program);
       gl.deleteShader(fragment);
-      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) {
         const why = gl.getProgramInfoLog(program);
         gl.deleteProgram(program);
         throw new Error(`the shader does not link: ${why}`);

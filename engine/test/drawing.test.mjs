@@ -198,6 +198,34 @@ describe("in a browser", { skip: noChrome }, () => {
     assert.ok(Math.max(...seen) < 0.7, `one frame said ${Math.max(...seen)} s`);
   });
 
+  test("stage: when the card lets go of the page it says so once, plainly, even if the card comes back", async (t) => {
+    const p = await page(t, { width: 375, height: 667 });
+    const seen = await p.run(async () => {
+      const { createStage } = await import("/engine/stage.mjs"), { createGpu } = await import("/engine/gpu.mjs");
+      const stage = createStage(document.querySelector("canvas")), card = stage.gl.getExtension("WEBGL_lose_context"), wait = (ms) => new Promise((done) => setTimeout(done, ms));
+      let frames = 0;
+      // the kind of thing a part does: a shader and a target made in a frame, which may be the first after the loss
+      stage.frame(() => { frames++; const gpu = createGpu(stage.gl), to = gpu.floatTargets && gpu.target(2, 2); if (to) gpu.run(gpu.program("void main() { result = vec4(1); }"), to); gpu.dispose(); });
+      while (frames < 3) await wait(20);
+      const before = document.querySelector("[role=alert]");
+      card.loseContext(); await wait(200);
+      const then = frames;
+      card.restoreContext(); await wait(200);
+      stage.frame(() => frames++); await wait(100);
+      const all = [...document.querySelectorAll("[role=alert]")], box = all[0].getBoundingClientRect();
+      const out = { before, went: frames - then, count: all.length, text: all[0].textContent, left: box.left, right: innerWidth - box.right };
+      stage.dispose();
+      return { ...out, after: document.querySelector("[role=alert]") };
+    });
+    assert.equal(seen.before, null);
+    assert.equal(seen.count, 1);
+    assert.match(seen.text, /Reload the page/);
+    assert.ok(seen.left >= 0 && seen.right >= 0);
+    assert.equal(seen.went, 0, "nothing is drawn after it");
+    assert.equal(seen.after, null);
+    assert.deepEqual(p.problems, []);
+  });
+
   test("stage: a three.js material shows a target, and freeing it does not upset the card's sums", async (t) => {
     const p = await withStage(t, { width: 64, height: 64 });
     const { seen, error } = await p.run(async () => {
