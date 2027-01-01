@@ -41,6 +41,24 @@ the island a shore.
 
 [Its spec](../owl/components/terrain.md) · [run it](#running-one)
 
+## shell-and-blast — a shot worked out before it is fired
+
+What it shows: **the shell lands where the aim said it would, through the wind it flies in.** A small
+cannon picks a place, `@` finds the elevation, bearing and speed that hit it, and the shell flies.
+Where it comes down there is a blast, stones that bounce and lie still, and a crater you could walk
+into. Every fourth shot is a big one. Nothing on the page flashes more than twice a second, or once
+with reduced motion, where there are also no sparks, no shake and much less light.
+
+[Its spec](../owl/components/flight-and-effects.md) · [run it](#running-one)
+
+## glide — staying up on nothing but wind
+
+What it shows: **a glider that finds its own lift.** Sixty times a second `@` picks the bank and
+airspeed that leave it with the most height and speed four seconds on, clear of the ground. Nobody
+told it that air rises on the windward side of a hill; it goes there because that is the best answer.
+
+[Its spec](../owl/components/flight-and-effects.md) · [run it](#running-one)
+
 ## running one
 
 ```bash
@@ -53,6 +71,10 @@ Then open http://localhost:5393/examples/kite/. Walk with the arrow keys, change
 The same server has the island at http://localhost:5393/examples/island-terrain/. Drag to look around
 and fly with `WASD` or the arrow keys. Add `?biome=` and one of `beach`, `desert`, `jungle`,
 `volcanic`, `arctic` or `martian`, or `?seed=` and a number for another island.
+
+The cannon is at http://localhost:5393/examples/shell-and-blast/ and the glider at
+http://localhost:5393/examples/glide/. Both play by themselves; look around as on the island, and
+`?biome=`, `?seed=` and `?hour=` work there too. The settings button switches each effect on and off.
 
 To see whether your machine draws the kite smoothly, open http://localhost:5393/examples/kite/?speed and
 wait about 25 seconds.

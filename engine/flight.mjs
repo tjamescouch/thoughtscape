@@ -186,9 +186,15 @@ const BOUNCES = 20;                                          // the most in one 
 /** Fly one piece for dt in the wind w. Each time it meets the ground it bounces, there and then, and flies on for what is left. */
 function fly({ position: p, velocity: v, dragPerMass, bounce, landed }, i, k, dt, w, ground) {
   for (let left = dt, n = 0; left > 0 && n < BOUNCES; n++) {
-    const x = p[k], y = p[k + 1], z = p[k + 2], vx = v[k], vy = v[k + 1], vz = v[k + 2], slip = Math.hypot(vx - w[0], vy - w[1], vz - w[2]), drag = dragPerMass[i];
-    // Drag is taken from the speed half way through what is left, so in still air it can only take energy away.
-    const pull = (v, w, g) => (s.piece(v, w, g, slip, drag, left / 2) - v) / (left / 2), ax = pull(vx, w[0], 0), ay = pull(vy, w[1], -s.g), az = pull(vz, w[2], 0);
+    const x = p[k], y = p[k + 1], z = p[k + 2], vx = v[k], vy = v[k + 1], vz = v[k + 2], half = left / 2, drag = dragPerMass[i];
+    // Drag is taken from the speed half way through what is left, so in still air it can only take energy away. How fast
+    // that is takes two goes: the first with the slip there is now.
+    let slip = Math.hypot(vx - w[0], vy - w[1], vz - w[2]), mx = 0, my = 0, mz = 0;
+    for (let go = 0; go < 2; go++) {
+      mx = s.piece(vx, w[0], 0, slip, drag, half); my = s.piece(vy, w[1], -s.g, slip, drag, half); mz = s.piece(vz, w[2], 0, slip, drag, half);
+      slip = Math.hypot(mx - w[0], my - w[1], mz - w[2]);
+    }
+    const ax = (mx - vx) / half, ay = (my - vy) / half, az = (mz - vz) / half;
     const over = (h) => y + (vy + ay * h / 2) * h - ground.height(x + (vx + ax * h / 2) * h, z + (vz + az * h / 2) * h);
     let h = left;
     const hits = over(h) <= 0;

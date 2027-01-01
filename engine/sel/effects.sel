@@ -1,0 +1,63 @@
+-- Light, smoke and debris: how each short effect grows and fades, how smoke goes with the wind, and what turns or
+-- shakes. From hair trigger's page, MIT, except that a blast there is at its brightest at once, and here takes a moment.
+-- u is the part of an effect's life that has passed, from 0 to 1. Metres, seconds, radians.
+-- compile: range u 0 1
+-- compile: range age 0 12
+-- compile: range speed 0 250
+-- compile: range radius 0.5 40
+-- compile: range far 0 2000
+-- compile: range dt 0.001 0.1
+
+clip(x) = max(0.0, min(1.0, x))
+ease(x) = clip(x) * clip(x) * (3 - 2 * clip(x))
+
+-- ---- a blast ----
+blast_time = 1.55
+blast_rise = 0.22
+-- The ball of fire and the ring along the ground, for a blast whose fire is hair trigger's size, 7.2 m.
+blast_size = 7.2
+blast_core(u) = 0.8 + 6.4 * (u + 1e-9)^0.42
+blast_ring(u) = 1.2 + 15.5 * (u + 1e-9)^0.55
+-- How bright it is, from 0 to 1: up in blast_rise and then down, once.
+blast_light(age) = ease(age / blast_rise) * (1 - clip(age / blast_time))^2
+ring_seen(u) = ease(8 * u) * (1 - clip(u))^1.5
+
+-- ---- a mushroom cloud ----
+mushroom_time = 9.5
+mushroom_top = 146
+mushroom_rise(u) = 1 - (1 - clip(u))^2.4
+-- For one mushroom_top tall: how high its cap is, and how wide the cap and the stem are.
+cap_height(u) = 18 + 128 * mushroom_rise(u)
+cap_radius(u) = 17.5 * 1.18 * (0.55 + 2.15 * mushroom_rise(u))
+stem_radius(u) = 9 * (0.75 + 1.35 * mushroom_rise(u))
+mushroom_seen(u) = 1 - ease((u - 0.62) / 0.38)
+mushroom_heat(age) = ease(age / 0.5) * (1 - clip(age / mushroom_time))^2.2
+
+-- ---- smoke, steam and dust ----
+-- The speed a puff takes on of the air around it in dt, and how one grows and thins with age. soak is 1/s.
+carried(v, w, soak, dt) = w + (v - w) * exp(0.0 - soak * dt)
+-- compile: range soak 0.1 6
+puff_grown(u) = 0.35 + 0.65 * (u + 1e-9)^0.5
+puff_seen(u) = ease(6 * u) * (1 - clip(u))^1.5
+
+-- ---- a glow at high speed ----
+-- By the cube of the speed, as hair trigger's; none below about 60 m/s, and all of it at 200.
+glow_full = 200
+glow(speed) = min(1.0, (speed / glow_full)^3)
+
+-- ---- a rotor ----
+-- Its tips go six times as fast as the wind, up to 2.5 rad/s, so that three blades pass little more
+-- than once a second. It turns into the wind at 0.8 of what is left, each second.
+tip_ratio = 6
+rotor_fastest = 2.5
+rotor_spin(speed, radius) = min(rotor_fastest, tip_ratio * speed / radius)
+rotor_turns(dt) = 1 - exp(0.0 - 0.8 * dt)
+
+-- ---- a camera shake ----
+-- Dies away as hair trigger's does, and is exactly none from shake_time on. It swings less than twice a second.
+shake_time = 1.6
+shake_left(age) = max(0.0, exp(0.0 - 4.2 * age) - exp(0.0 - 4.2 * shake_time)) / (1 - exp(0.0 - 4.2 * shake_time))
+shake_side(age) = shake_left(age) * sin(9.5 * age)
+shake_up(age) = shake_left(age) * sin(8.1 * age)
+-- How much of it is felt from so far away.
+shake_felt(far) = 1 / (1 + far / 60)
